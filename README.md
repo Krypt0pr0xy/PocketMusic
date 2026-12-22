@@ -1,19 +1,20 @@
 # PocketMusic
 
-Macht aus einem Samsung Galaxy S3 (GT-I9300) einen MP3- und Video-Player, der sich im WLAN über den Browser steuern und befüllen lässt.
+Macht aus einem Samsung Galaxy S3 (GT-I9300, LineageOS mit Android 7.1.2) einen MP3- und Video-Player, der sich im WLAN über den Browser steuern und befüllen lässt.
 
-## Stand
+**Download:** https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.apk (Android 5 bis 13)
 
-| Teil | Status |
-|---|---|
-| Spezifikation | fertig zur Umsetzung: [docs/SPEC.md](docs/SPEC.md) |
-| Web-Oberfläche | Entwurf mit Demo-Modus: [index.html](app/src/main/assets/web/index.html) |
-| Android-App (Player, Webserver) | noch nicht begonnen |
+## Benutzen
 
-## Web-Oberfläche ausprobieren
+1. APK installieren („Unbekannte Quellen“ erlauben) und öffnen.
+2. „WLAN-Zugriff“ einschalten, die angezeigte Adresse am PC im Browser öffnen und die PIN eingeben.
+3. Musik und Videos hochladen, abspielen und steuern.
 
-`app/src/main/assets/web/index.html` im Browser öffnen. Als lokale Datei startet sie im Demo-Modus, ohne Handy und ohne Ton.
+Liegt der Ordner auf der microSD, löscht Android ihn beim Deinstallieren der App. Updates behalten alle Dateien.
 
 ## Bauen
 
-Es gibt noch kein Gradle-Projekt. Die nötigen Werkzeuge und Einstellungen stehen in der [Spezifikation, Abschnitt 9](docs/SPEC.md#9-build-auf-dem-server).
+- Testen: `LC_ALL=C.UTF-8 ./gradlew testDebugUnitTest`
+- Bauen und bereitstellen: `scripts/publish-apk.sh` (braucht `keystore.properties` und den Schlüssel, beide liegen nicht im Git)
+
+Einzelheiten: [Spezifikation](docs/SPEC.md). Die Prüfungen am echten Gerät (Abschnitt 12) stehen noch aus.

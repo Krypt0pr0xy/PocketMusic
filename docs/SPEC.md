@@ -10,12 +10,12 @@ Eine Android-App macht aus dem Galaxy S3 einen reinen Musik- und Videoplayer. Da
 
 | Punkt | Wert |
 |---|---|
-| Modell | GT-I9300 (noch am Gerät zu bestätigen) |
-| Android | 4.3, API 18 (noch am Gerät zu bestätigen) |
+| Modell | GT-I9300 |
+| Android | 7.1.2, API 25 (LineageOS) |
 | Display | 4,8 Zoll, 720 × 1280 |
 | Speicher | intern und microSD |
 
-Mindestversion der App ist API 16 (Android 4.1).
+Mindestversion der App ist API 21 (Android 5.0).
 
 ## 3. Bildschirme
 
@@ -34,7 +34,7 @@ Gestaltung: schwarzer Hintergrund (`#000000`), Flächen `#2C2C2C`, Akzent `#5DCA
 - Android-`MediaPlayer` in einem Vordergrunddienst mit Benachrichtigung. Musik läuft bei ausgeschaltetem Display weiter.
 - Beim Abziehen des Kopfhörers pausieren (`ACTION_AUDIO_BECOMING_NOISY`).
 - Audiofokus beachten: pausieren, wenn eine andere App Ton ausgibt.
-- Tasten von Headsets und Bluetooth-Geräten sowie der Sperrbildschirm steuern die Wiedergabe (`RemoteControlClient`, da `MediaSession` erst ab API 21 existiert).
+- Tasten von Headsets und Bluetooth-Geräten sowie der Sperrbildschirm steuern die Wiedergabe (`MediaSession`).
 - Die Position in Videos wird gespeichert. Ab 95 % gilt ein Video als gesehen und beginnt wieder von vorn.
 - Warteschlange, Titel und Position überstehen einen Neustart. Die App spielt nach dem Start nicht von selbst los.
 - Wiederholen gilt für die ganze Liste. Ohne Wiederholen stoppt die Wiedergabe am Listenende.
@@ -45,7 +45,7 @@ Empfohlene Formate: MP3, AAC/M4A, FLAC, OGG Vorbis; Video als MP4 mit H.264 und 
 ## 5. Speicher
 
 - Eigener Ordner `PocketMusic` mit `Music` und `Videos`, auf der microSD, falls beschreibbar, sonst intern.
-- Auf Samsung-Geräten liegt die microSD meist unter `/storage/extSdCard`. Die App prüft Schreibbarkeit durch Anlegen einer Testdatei und verlässt sich nicht auf den Pfad.
+- Auf der microSD ist seit Android 4.4 nur `Android/data/de.pocketmusic.app/files` beschreibbar. Beim Deinstallieren löscht Android diesen Ordner. Die App prüft Schreibbarkeit durch Anlegen einer Testdatei und verlässt sich nicht auf den Pfad.
 - FAT32 erlaubt höchstens 4 GB pro Datei. Ein Schreibfehler deswegen muss als verständliche Meldung erscheinen.
 - Die App listet nur Dateien aus diesem Ordner. Löschen ist nur dort möglich.
 
@@ -129,27 +129,25 @@ Wird die laufende Datei gelöscht, stoppt die Wiedergabe zuerst.
 
 ## 8. Web-Oberfläche
 
-Liegt in `app/src/main/assets/web/index.html`: eine Datei ohne externe Abhängigkeiten. Vorhanden sind PIN-Abfrage, Steuerung, Upload mit Fortschritt, Dateiliste und Löschen mit Rückfrage. In der Demo getestet sind Steuerung, Upload-Ablauf und Dateiliste. Löschen, PIN-Abfrage und das Zusammenspiel mit einem echten Server sind ungetestet.
-
-Noch anzupassen: Seitenname „S3 Player“ in „PocketMusic“ ändern und für 415 und 429 verständliche Meldungen ergänzen.
+Liegt in `app/src/main/assets/web/index.html`: eine Datei ohne externe Abhängigkeiten. Vorhanden sind PIN-Abfrage, Steuerung, Upload mit Fortschritt, Dateiliste und Löschen mit Rückfrage. Der Server ist mit automatischen Tests geprüft (`AppTest`), das Zusammenspiel mit dem Browser am Gerät steht noch aus.
 
 ## 9. Build auf dem Server
 
 | Punkt | Vorgabe |
 |---|---|
 | Sprache | Java 8 Sprachniveau |
-| JDK | 17 |
-| Android Gradle Plugin | 8.7.x mit Gradle 8.9, über den Gradle Wrapper festgelegt |
-| `compileSdk` | 34 |
-| `minSdk` / `targetSdk` | 16 / 18 |
-| Paketname | `de.pocketmusic.app` (Vorschlag) |
+| JDK | 17 oder 21 |
+| Android Gradle Plugin | 8.6.1 mit Gradle 8.9, über den Gradle Wrapper festgelegt |
+| `compileSdk` | 35 |
+| `minSdk` / `targetSdk` | 21 / 22 |
+| Paketname | `de.pocketmusic.app` |
 
-- Keine AndroidX-Bibliotheken: Aktuelle Versionen unterstützen so alte Android-Versionen nicht mehr. Nur das Android-Framework verwenden.
-- APIs oberhalb von API 16 nur hinter einer Versionsprüfung nutzen. Lint-Regel `NewApi` als Fehler behandeln.
-- `targetSdk` 18 ist Absicht, da die App nicht in den Play Store kommt. Dafür die Lint-Regel `ExpiredTargetSdkVersion` abschalten.
-- Die APK braucht eine v1-Signatur (JAR). Android vor Version 7 kennt v2 nicht.
+- Keine AndroidX-Bibliotheken: Nur das Android-Framework verwenden.
+- APIs oberhalb von API 21 nur hinter einer Versionsprüfung nutzen. Lint-Regel `NewApi` als Fehler behandeln.
+- `targetSdk` 22 ist Absicht: Berechtigungen gelten ab der Installation, und die App kommt nicht in den Play Store. Ab Android 14 lässt sie sich deshalb nicht installieren. Dafür die Lint-Regel `ExpiredTargetSdkVersion` abschalten.
+- Die APK trägt v1- und v2-Signatur.
 - Signaturschlüssel und Passwörter nie ins Repo legen.
-- Benötigte SDK-Pakete: `platforms;android-34`, `build-tools;34.0.0`, `platform-tools`. Die Android-SDK-Lizenz muss auf dem Server akzeptiert werden.
+- Benötigte SDK-Pakete: `platforms;android-35`, `build-tools;35.0.0`, `platform-tools`. Die Android-SDK-Lizenz muss auf dem Server akzeptiert werden.
 
 Ergebnis von `./gradlew assembleDebug`: `app/build/outputs/apk/debug/app-debug.apk`. Installation über `adb install -r` oder durch Kopieren auf das Handy, wenn „Unbekannte Quellen“ erlaubt ist.
 
@@ -182,8 +180,3 @@ Auf dem echten Gerät zu prüfen:
 - [ ] Alle Tasten der Web-Oberfläche wirken innerhalb von 2 Sekunden.
 - [ ] Der Server schaltet sich nach 15 Minuten ohne Nutzung ab.
 - [ ] Nach einem Neustart sind Warteschlange und Position noch da.
-
-## 13. Offene Punkte
-
-- Genaues Modell und Android-Version am Gerät ablesen (Einstellungen → Geräteinformationen).
-- Betriebssystem des Build-Servers.

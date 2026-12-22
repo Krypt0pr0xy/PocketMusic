@@ -1,0 +1,25 @@
+package de.pocketmusic.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** Merkt sich, wie weit ein Video gesehen wurde. */
+final class VideoStore {
+    private static SharedPreferences prefs;
+
+    private VideoStore() {}
+
+    static void init(Context c) { prefs = c.getSharedPreferences("videos", Context.MODE_PRIVATE); }
+
+    static int position(String rel) { return prefs.getInt("pos:" + rel, 0); }
+
+    static String last() { return prefs.getString("last", ""); }
+
+    /** Ab 95 % gilt ein Video als gesehen und beginnt wieder von vorn. */
+    static void save(String rel, int posMs, int durMs) {
+        if (durMs > 0 && posMs >= durMs * 0.95) posMs = 0;
+        prefs.edit().putInt("pos:" + rel, posMs).putString("last", rel).apply();
+    }
+
+    static void forget(String rel) { prefs.edit().remove("pos:" + rel).apply(); }
+}

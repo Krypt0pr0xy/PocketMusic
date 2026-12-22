@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>S3 Player</title>
+<title>PocketMusic</title>
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -35,7 +35,7 @@ progress{width:100%;accent-color:#5dcaa5}
 </head>
 <body>
 <main>
-<header><h1>S3 Player</h1><span class="muted" id="info"></span></header>
+<header><h1>PocketMusic</h1><span class="muted" id="info"></span></header>
 <div id="demo" hidden>Demo ohne Handy: Es wird nichts abgespielt und nichts übertragen.</div>
 <div id="msg" role="status"></div>
 
@@ -94,7 +94,7 @@ progress{width:100%;accent-color:#5dcaa5}
    DELETE /api/files?id=..                                                                  */
 const $ = id => document.getElementById(id);
 const demo = !/^https?:$/.test(location.protocol) || location.search === '?demo';
-let pin = sessionStorage.getItem('pin') || '', filter = 'audio', files = [], timer, dragging = null;
+let pin = sessionStorage.getItem('pin') || '', filter = 'audio', files = [], timer, dragging = null, free = Infinity;
 
 const D = {
   s: {title:'Titel 1.mp3', playing:false, pos:0, dur:240, vol:8, volMax:15, shuffle:false, repeat:false, free:9.4e9},
@@ -120,10 +120,12 @@ function demoCall(method, path, q) {
 async function api(method, path, q = {}) {
   if (demo) return demoCall(method, path, q);
   const r = await fetch(path + '?' + new URLSearchParams(q), {method, headers: {'X-Pin': pin}});
-  if (r.status === 401) { showLogin(); throw new Error('Die PIN stimmt nicht.'); }
-  if (!r.ok) throw new Error('Das Handy meldet Fehler ' + r.status + '.');
+  if (r.status === 401 || r.status === 429) showLogin();
+  if (!r.ok) throw new Error(errText(r.status, await r.text()));
   return r.status === 204 ? {} : r.json();
 }
+const ERR = {401:'Die PIN stimmt nicht.', 404:'Datei nicht gefunden.', 415:'Dieser Dateityp ist nicht erlaubt.', 429:'Zu viele falsche PINs. Bitte eine Minute warten.', 507:'Der Speicher ist voll.'};
+const errText = (status, body) => { try { const e = JSON.parse(body).error; if (e) return e; } catch (_) {} return ERR[status] || 'Das Handy meldet Fehler ' + status + '.'; };
 const say = t => $('msg').textContent = t || '';
 const fail = e => say(e instanceof TypeError ? 'Handy nicht erreichbar. Ist es im selben WLAN?' : e.message);
 const time = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
@@ -138,6 +140,7 @@ async function refresh() {
   if (dragging !== 'seek') { $('seek').max = s.dur; $('seek').value = s.pos; $('pos').textContent = time(s.pos); }
   if (dragging !== 'vol') { $('vol').max = s.volMax; $('vol').value = s.vol; }
   for (const k of ['shuffle', 'repeat']) { $(k).classList.toggle('on', s[k]); $(k).setAttribute('aria-pressed', s[k]); }
+  free = s.free;
   $('info').textContent = size(s.free) + ' frei';
 }
 async function poll() {
@@ -180,6 +183,7 @@ function addUploads(list) {
 function upload(file, bar, text) {
   if (!/^(audio|video)\//.test(file.type) && !/\.(mp3|m4a|aac|flac|ogg|wav|mp4|m4v|3gp|mkv|webm)$/i.test(file.name))
     return Promise.reject(new Error('keine Musik- oder Videodatei'));
+  if (file.size > free - 50 * 1024 * 1024) return Promise.reject(new Error('Der Speicher ist voll.'));
   if (demo) {
     D.f.push({id: String(Date.now() + Math.random()), name: file.name, type: /^video/.test(file.type) || /\.(mp4|m4v|3gp|mkv|webm)$/i.test(file.name) ? 'video' : 'audio', size: file.size});
     bar.value = 1; text.textContent = 'Fertig (Demo)'; return Promise.resolve();
@@ -189,7 +193,7 @@ function upload(file, bar, text) {
     x.open('PUT', '/api/upload?' + new URLSearchParams({name: file.name}));
     x.setRequestHeader('X-Pin', pin);
     x.upload.onprogress = e => { bar.value = e.loaded / e.total; text.textContent = size(e.loaded) + ' von ' + size(e.total); };
-    x.onload = () => { if (x.status < 300) { bar.value = 1; text.textContent = 'Fertig'; ok(); } else no(new Error(x.status === 507 ? 'Speicher voll' : 'Fehler ' + x.status)); };
+    x.onload = () => { if (x.status < 300) { bar.value = 1; text.textContent = 'Fertig'; ok(); } else no(new Error(errText(x.status, x.responseText))); };
     x.onerror = () => no(new Error('Verbindung unterbrochen'));
     x.send(file);
   });
