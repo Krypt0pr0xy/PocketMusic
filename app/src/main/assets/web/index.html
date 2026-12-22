@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S3 Player</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#111;color:#efefef;font:16px/1.5 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:16px}
+h1{font-size:22px;margin:0}
+h2{font-size:17px;margin:0 0 12px}
+.muted{color:#b3b3b3;font-size:14px}
+section{background:#1e1e1e;border-radius:12px;padding:18px;margin-bottom:16px}
+button{font:inherit;color:inherit;background:#333;border:0;border-radius:8px;padding:9px 14px;min-height:44px;cursor:pointer}
+button:hover{background:#444}
+button.main,button.on{background:#5dcaa5;color:#04342c}
+button:focus-visible,input:focus-visible{outline:2px solid #9fe1cb;outline-offset:2px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.keys{justify-content:center;margin:12px 0}
+.grow{flex:1;min-width:0}
+.name{overflow-wrap:anywhere}
+input[type=range]{width:100%;accent-color:#5dcaa5}
+input[type=password]{font:inherit;padding:9px;border-radius:8px;border:1px solid #666;background:#111;color:inherit;width:130px}
+#drop{border:2px dashed #666;border-radius:10px;padding:24px;text-align:center}
+#drop.over{border-color:#5dcaa5;background:#04342c}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #333}
+progress{width:100%;accent-color:#5dcaa5}
+#msg{min-height:24px;color:#ffc2b0}
+#demo{background:#412402;color:#fac775;border-radius:8px;padding:8px 12px;margin-bottom:16px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>S3 Player</h1><span class="muted" id="info"></span></header>
+<div id="demo" hidden>Demo ohne Handy: Es wird nichts abgespielt und nichts übertragen.</div>
+<div id="msg" role="status"></div>
+
+<section id="login" hidden>
+  <h2>PIN eingeben</h2>
+  <p class="muted">Die PIN steht auf dem Handy unter „WLAN-Zugriff“.</p>
+  <form class="row" id="pinForm">
+    <input type="password" id="pin" inputmode="numeric" autocomplete="off" aria-label="PIN">
+    <button class="main">Verbinden</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+<section>
+  <h2 class="name" id="title">Nichts ausgewählt</h2>
+  <input type="range" id="seek" min="0" max="0" value="0" aria-label="Position">
+  <div class="row muted" style="justify-content:space-between"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+  <div class="row keys">
+    <button data-cmd="shuffle" id="shuffle" aria-pressed="false">Zufall</button>
+    <button data-cmd="prev">Zurück</button>
+    <button data-cmd="toggle" id="toggle" class="main">Abspielen</button>
+    <button data-cmd="next">Weiter</button>
+    <button data-cmd="repeat" id="repeat" aria-pressed="false">Wiederholen</button>
+  </div>
+  <label class="muted" for="vol">Lautstärke</label>
+  <input type="range" id="vol" min="0" max="15" value="8">
+</section>
+
+<section>
+  <h2>Dateien hochladen</h2>
+  <div id="drop">
+    <p>Musik oder Videos hierher ziehen</p>
+    <button id="pick">Dateien auswählen</button>
+    <input type="file" id="file" multiple accept="audio/*,video/*" hidden>
+  </div>
+  <ul id="uploads"></ul>
+</section>
+
+<section>
+  <div class="row" style="margin-bottom:12px">
+    <h2 class="grow" style="margin:0">Auf dem Handy</h2>
+    <button data-filter="audio" class="on" aria-pressed="true">Musik</button>
+    <button data-filter="video" aria-pressed="false">Videos</button>
+  </div>
+  <ul id="files"></ul>
+</section>
+</div>
+</main>
+
+<script>
+/* Schnittstelle zur App (jede Anfrage mit Kopfzeile X-Pin):
+   GET    /api/status              {title,playing,pos,dur,vol,volMax,shuffle,repeat,free}  Zeiten in s, free in Byte
+   POST   /api/control?cmd=..&value=..   cmd: toggle prev next shuffle repeat seek volume play (value = Datei-ID)
+   GET    /api/files               [{id,name,type:"audio"|"video",size}]
+   PUT    /api/upload?name=..      Dateiinhalt als Body
+   DELETE /api/files?id=..                                                                  */
+const $ = id => document.getElementById(id);
+const demo = !/^https?:$/.test(location.protocol) || location.search === '?demo';
+let pin = sessionStorage.getItem('pin') || '', filter = 'audio', files = [], timer, dragging = null;
+
+const D = {
+  s: {title:'Titel 1.mp3', playing:false, pos:0, dur:240, vol:8, volMax:15, shuffle:false, repeat:false, free:9.4e9},
+  f: [{id:'1',name:'Titel 1.mp3',type:'audio',size:7.2e6},{id:'2',name:'Titel 2.mp3',type:'audio',size:6.1e6},{id:'3',name:'Film 1.mp4',type:'video',size:9.1e8}]
+};
+function demoCall(method, path, q) {
+  const s = D.s;
+  if (path === '/api/status') { if (s.playing) s.pos = Math.min(s.dur, s.pos + 1); return {...s}; }
+  if (path === '/api/files' && method === 'DELETE') { D.f = D.f.filter(f => f.id !== q.id); return {}; }
+  if (path === '/api/files') return [...D.f];
+  const i = D.f.findIndex(f => f.name === s.title), go = f => { if (f) { s.title = f.name; s.pos = 0; s.playing = true; } };
+  switch (q.cmd) {
+    case 'toggle': s.playing = !s.playing; break;
+    case 'shuffle': case 'repeat': s[q.cmd] = !s[q.cmd]; break;
+    case 'seek': s.pos = +q.value; break;
+    case 'volume': s.vol = +q.value; break;
+    case 'play': go(D.f.find(f => f.id === q.value)); break;
+    case 'next': go(D.f[(i + 1) % D.f.length]); break;
+    case 'prev': go(D.f[(i - 1 + D.f.length) % D.f.length]); break;
+  }
+  return {};
+}
+async function api(method, path, q = {}) {
+  if (demo) return demoCall(method, path, q);
+  const r = await fetch(path + '?' + new URLSearchParams(q), {method, headers: {'X-Pin': pin}});
+  if (r.status === 401) { showLogin(); throw new Error('Die PIN stimmt nicht.'); }
+  if (!r.ok) throw new Error('Das Handy meldet Fehler ' + r.status + '.');
+  return r.status === 204 ? {} : r.json();
+}
+const say = t => $('msg').textContent = t || '';
+const fail = e => say(e instanceof TypeError ? 'Handy nicht erreichbar. Ist es im selben WLAN?' : e.message);
+const time = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+const size = b => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : (b / 1e6).toFixed(1).replace('.', ',') + ' MB';
+
+function showLogin() { clearTimeout(timer); $('login').hidden = false; $('app').hidden = true; $('pin').focus(); }
+async function refresh() {
+  const s = await api('GET', '/api/status');
+  $('title').textContent = s.title || 'Nichts ausgewählt';
+  $('toggle').textContent = s.playing ? 'Pause' : 'Abspielen';
+  $('dur').textContent = time(s.dur);
+  if (dragging !== 'seek') { $('seek').max = s.dur; $('seek').value = s.pos; $('pos').textContent = time(s.pos); }
+  if (dragging !== 'vol') { $('vol').max = s.volMax; $('vol').value = s.vol; }
+  for (const k of ['shuffle', 'repeat']) { $(k).classList.toggle('on', s[k]); $(k).setAttribute('aria-pressed', s[k]); }
+  $('info').textContent = size(s.free) + ' frei';
+}
+async function poll() {
+  clearTimeout(timer);
+  try { await refresh(); if ($('msg').dataset.poll) { say(); delete $('msg').dataset.poll; } }
+  catch (e) { fail(e); $('msg').dataset.poll = 1; if (!$('login').hidden) return; }
+  timer = setTimeout(poll, 1000);
+}
+async function control(cmd, value = '') {
+  try { await api('POST', '/api/control', {cmd, value}); await refresh(); say(); } catch (e) { fail(e); }
+}
+async function loadFiles() { files = await api('GET', '/api/files'); draw(); }
+function button(text, label, fn) {
+  const b = document.createElement('button');
+  b.textContent = text; b.setAttribute('aria-label', label); b.onclick = fn; return b;
+}
+function draw() {
+  $('files').replaceChildren(...files.filter(f => f.type === filter).map(f => {
+    const li = document.createElement('li'), d = document.createElement('div'), m = document.createElement('div');
+    d.className = 'grow name'; d.textContent = f.name; m.className = 'muted'; m.textContent = size(f.size); d.append(m);
+    li.append(d, button('Abspielen', f.name + ' abspielen', () => control('play', f.id)),
+      button('Löschen', f.name + ' löschen', async () => {
+        if (!confirm('„' + f.name + '“ endgültig vom Handy löschen?')) return;
+        try { await api('DELETE', '/api/files', {id: f.id}); await loadFiles(); } catch (e) { fail(e); }
+      }));
+    return li;
+  }));
+  if (!$('files').children.length) $('files').innerHTML = '<li class="muted">Noch keine Dateien. Lade oben welche hoch.</li>';
+}
+
+let queue = Promise.resolve();
+function addUploads(list) {
+  for (const file of list) {
+    const li = document.createElement('li'), d = document.createElement('div'), t = document.createElement('div'), p = document.createElement('progress');
+    d.className = 'grow name'; d.textContent = file.name; t.className = 'muted'; t.textContent = 'Wartet'; p.max = 1; p.value = 0;
+    d.append(p, t); li.append(d); $('uploads').append(li);
+    queue = queue.then(() => upload(file, p, t)).then(loadFiles).catch(e => { t.textContent = 'Fehlgeschlagen: ' + e.message; });
+  }
+}
+function upload(file, bar, text) {
+  if (!/^(audio|video)\//.test(file.type) && !/\.(mp3|m4a|aac|flac|ogg|wav|mp4|m4v|3gp|mkv|webm)$/i.test(file.name))
+    return Promise.reject(new Error('keine Musik- oder Videodatei'));
+  if (demo) {
+    D.f.push({id: String(Date.now() + Math.random()), name: file.name, type: /^video/.test(file.type) || /\.(mp4|m4v|3gp|mkv|webm)$/i.test(file.name) ? 'video' : 'audio', size: file.size});
+    bar.value = 1; text.textContent = 'Fertig (Demo)'; return Promise.resolve();
+  }
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', '/api/upload?' + new URLSearchParams({name: file.name}));
+    x.setRequestHeader('X-Pin', pin);
+    x.upload.onprogress = e => { bar.value = e.loaded / e.total; text.textContent = size(e.loaded) + ' von ' + size(e.total); };
+    x.onload = () => { if (x.status < 300) { bar.value = 1; text.textContent = 'Fertig'; ok(); } else no(new Error(x.status === 507 ? 'Speicher voll' : 'Fehler ' + x.status)); };
+    x.onerror = () => no(new Error('Verbindung unterbrochen'));
+    x.send(file);
+  });
+}
+
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => control(b.dataset.cmd));
+document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => {
+  filter = b.dataset.filter;
+  document.querySelectorAll('[data-filter]').forEach(o => { o.classList.toggle('on', o === b); o.setAttribute('aria-pressed', o === b); });
+  draw();
+});
+for (const [id, cmd] of [['seek', 'seek'], ['vol', 'volume']]) {
+  $(id).oninput = () => { dragging = id; if (id === 'seek') $('pos').textContent = time($(id).value); };
+  $(id).onchange = () => { const v = $(id).value; control(cmd, v).then(() => dragging = null); };
+}
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => { addUploads([...e.target.files]); e.target.value = ''; };
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); if (!$('app').hidden) addUploads([...e.dataTransfer.files]); });
+$('pinForm').onsubmit = e => { e.preventDefault(); pin = $('pin').value.trim(); start(); };
+
+async function start() {
+  try {
+    await loadFiles();
+    if (!demo) sessionStorage.setItem('pin', pin);
+    $('login').hidden = true; $('app').hidden = false; say(); poll();
+  } catch (e) { fail(e); showLogin(); }
+}
+$('demo').hidden = !demo;
+if (demo || pin) start(); else showLogin();
+</script>
+</body>
+</html>
