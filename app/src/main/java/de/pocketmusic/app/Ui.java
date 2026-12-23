@@ -1,6 +1,8 @@
 package de.pocketmusic.app;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -17,6 +19,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -27,15 +30,50 @@ import java.util.concurrent.TimeUnit;
 
 /** Farben und kleine Bausteine für die Oberfläche. */
 final class Ui {
-    static final int BG = 0xFF000000, SURFACE = 0xFF2C2C2C, SURFACE_PRESSED = 0xFF444444;
-    static final int ACCENT = 0xFF5DCAA5, ACCENT_PRESSED = 0xFF9FE1CB, ON_ACCENT = 0xFF04342C;
-    static final int TEXT = 0xFFEFEFEF, MUTED = 0xFFB3B3B3;
+    /** Farben des Themes der sichtbaren Oberfläche, gesetzt von {@link #use} */
+    static int BG, SURFACE, SURFACE_PRESSED, LINE, ACCENT, ACCENT_PRESSED, ON_ACCENT, TEXT, MUTED;
+    private static int radius;
+    private static Typeface head = Typeface.DEFAULT_BOLD;
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     interface Callback<T> { void run(T value); }
 
     private Ui() {}
+
+    static void use(Theme t) {
+        BG = t.bg;
+        SURFACE = t.card;
+        SURFACE_PRESSED = t.pressed;
+        LINE = t.line;
+        ACCENT = t.accent;
+        ACCENT_PRESSED = mix(t.accent, t.onAccent);
+        ON_ACCENT = t.onAccent;
+        TEXT = t.text;
+        MUTED = t.dim;
+        radius = t.radius;
+        head = Typeface.create(t.font, Typeface.BOLD);
+    }
+
+    /** a mit 20 % b */
+    private static int mix(int a, int b) {
+        return Color.rgb((Color.red(a) * 4 + Color.red(b)) / 5, (Color.green(a) * 4 + Color.green(b)) / 5,
+                (Color.blue(a) * 4 + Color.blue(b)) / 5);
+    }
+
+    /** Überschrift in der Schrift des Themes */
+    static TextView heading(TextView t) {
+        t.setTypeface(head);
+        return t;
+    }
+
+    static SeekBar seekBar(Context c) {
+        SeekBar s = new SeekBar(c);
+        s.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        s.setThumbTintList(ColorStateList.valueOf(ACCENT));
+        s.setProgressBackgroundTintList(ColorStateList.valueOf(MUTED));
+        return s;
+    }
 
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
@@ -44,7 +82,8 @@ final class Ui {
     static GradientDrawable round(Context c, int color) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
-        g.setCornerRadius(dp(c, 10));
+        g.setCornerRadius(dp(c, radius));
+        g.setStroke(dp(c, 1), color == SURFACE || color == SURFACE_PRESSED ? LINE : color);
         return g;
     }
 
@@ -130,7 +169,7 @@ final class Ui {
 
     static ListView list(Context c) {
         ListView l = new ListView(c);
-        l.setDivider(new ColorDrawable(SURFACE));
+        l.setDivider(new ColorDrawable(LINE));
         l.setDividerHeight(1);
         l.setCacheColorHint(0);
         l.setFastScrollEnabled(true);

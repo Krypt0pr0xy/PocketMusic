@@ -3,8 +3,11 @@ package de.pocketmusic.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.ProgressDialog;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.SystemClock;
 
 import org.json.JSONObject;
 
@@ -18,13 +21,30 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.UUID;
 
 /** Sucht auf dem Branch „apk“ nach einer neueren Version und installiert sie. */
 @SuppressWarnings("deprecation")
 final class Updater {
-    private static final String BASE = "https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/";
+    private static final String BASE = "https://raw.githubusercontent.com/Krypt0pr0xy/PocketMusic/apk/";
+
+    private static final long INTERVAL_MS = 24 * 3600000L;
+    private static volatile long nextCheck;
 
     private Updater() {}
+
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("update", Context.MODE_PRIVATE); }
+
+    static boolean auto(Context c) { return prefs(c).getBoolean("auto", true); }
+    static void setAuto(Context c, boolean on) { prefs(c).edit().putBoolean("auto", on).apply(); }
+
+    /** Beim Start und danach täglich: Als Startbildschirm läuft die App wochenlang durch. */
+    static void autoCheck(Activity a) {
+        long now = SystemClock.elapsedRealtime();
+        if (!auto(a) || now < nextCheck) return;
+        nextCheck = now + INTERVAL_MS;
+        check(a, false);
+    }
 
     static void check(final Activity a, final boolean manual) {
         new Thread(() -> {
@@ -32,9 +52,13 @@ final class Updater {
                 ByteArrayOutputStream b = new ByteArrayOutputStream();
                 load("version.json", b, null);
                 final JSONObject v = new JSONObject(b.toString("UTF-8"));
-                if (v.getLong("buildId") > BuildConfig.BUILD_ID) Ui.MAIN.post(() -> offer(a, v));
+                long build = v.getLong("buildId");
+                // „Später“ gilt für die automatische Suche, bis es eine neuere Version gibt
+                if (!manual && build == prefs(a).getLong("declined", 0)) return;
+                if (build > BuildConfig.BUILD_ID) Ui.MAIN.post(() -> offer(a, v));
                 else if (manual) Ui.toast(a, "PocketMusic " + BuildConfig.VERSION_NAME + " ist aktuell.");
             } catch (Exception e) {
+                if (!manual) nextCheck = 0; // offline: beim nächsten Öffnen erneut
                 if (manual) Ui.toast(a, "Update-Suche fehlgeschlagen. Besteht eine Internetverbindung?");
             }
         }, "update").start();
@@ -45,7 +69,7 @@ final class Updater {
         new AlertDialog.Builder(a).setTitle("Update verfügbar")
                 .setMessage("Version " + v.optString("versionName") + " jetzt laden und installieren?")
                 .setPositiveButton("Installieren", (d, w) -> install(a, v.optString("sha256")))
-                .setNegativeButton("Später", null).show();
+                .setNegativeButton("Später", (d, w) -> prefs(a).edit().putLong("declined", v.optLong("buildId")).apply()).show();
     }
 
     private static void install(final Activity a, final String sha) {
@@ -82,7 +106,8 @@ final class Updater {
     }
 
     private static void load(String name, OutputStream out, MessageDigest md) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(BASE + name).openConnection();
+        // Zufallswert, damit kein veralteter Zwischenspeicher von GitHub antwortet
+        HttpURLConnection c = (HttpURLConnection) new URL(BASE + name + "?n=" + UUID.randomUUID()).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         c.setUseCaches(false);

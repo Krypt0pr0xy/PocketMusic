@@ -2,6 +2,7 @@ package de.pocketmusic.app;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.Drawable;
 import android.media.MediaMetadataRetriever;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -34,9 +35,9 @@ public final class NowPlayingActivity extends BaseActivity {
         screen(null);
         cover = new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        cover.setImageResource(R.drawable.ic_note);
+        cover.setImageDrawable(note());
         fill(cover);
-        title = Ui.bold(Ui.text(this, "", 22, Ui.TEXT));
+        title = Ui.heading(Ui.text(this, "", 22, Ui.TEXT));
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER);
@@ -44,7 +45,7 @@ public final class NowPlayingActivity extends BaseActivity {
         artist = Ui.oneLine(Ui.text(this, "", 16, Ui.MUTED));
         artist.setGravity(Gravity.CENTER);
         add(artist);
-        seek = new SeekBar(this);
+        seek = Ui.seekBar(this);
         seek.setMinimumHeight(Ui.dp(this, 48));
         root.addView(seek, new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 48)));
         pos = Ui.text(this, "0:00", 14, Ui.MUTED);
@@ -110,9 +111,15 @@ public final class NowPlayingActivity extends BaseActivity {
         if (t == null ? coverOf != null : !t.equals(coverOf)) loadCover(t);
     }
 
+    private Drawable note() {
+        Drawable d = getDrawable(R.drawable.ic_note).mutate();
+        d.setTint(Ui.SURFACE_PRESSED);
+        return d;
+    }
+
     private void loadCover(final Track t) {
         coverOf = t;
-        cover.setImageResource(R.drawable.ic_note);
+        cover.setImageDrawable(note());
         if (t == null) return;
         new Thread(() -> {
             final Bitmap b = cover(t);

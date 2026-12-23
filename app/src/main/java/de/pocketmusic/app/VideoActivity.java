@@ -19,6 +19,7 @@ import de.pocketmusic.app.Library.Track;
 @SuppressWarnings("deprecation")
 public final class VideoActivity extends Activity implements Player.VideoTarget {
     private static final int HIDE_MS = 3000;
+    private Theme theme;
     private Track track;
     private VideoView view;
     private View top, bottom;
@@ -42,6 +43,10 @@ public final class VideoActivity extends Activity implements Player.VideoTarget 
 
     @Override
     protected void onCreate(Bundle b) {
+        // Bedienelemente liegen über dem Bild, daher immer die dunkle Variante
+        theme = Theme.find(Theme.style(this), true);
+        setTheme(theme.res);
+        Ui.use(theme);
         super.onCreate(b);
         String id = getIntent().getStringExtra("id");
         track = id == null ? null : Library.get().byId(id);
@@ -77,11 +82,11 @@ public final class VideoActivity extends Activity implements Player.VideoTarget 
 
     private void build() {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Ui.BG);
+        root.setBackgroundColor(0xFF000000);
         view = new VideoView(this);
         root.addView(view, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH, Gravity.CENTER));
         int p = Ui.dp(this, 12);
-        TextView title = Ui.oneLine(Ui.bold(Ui.text(this, track.display(), 18, Ui.TEXT)));
+        TextView title = Ui.oneLine(Ui.heading(Ui.text(this, track.display(), 18, Ui.TEXT)));
         title.setBackgroundColor(0xAA000000);
         title.setPadding(p, p, p, p);
         top = title;
@@ -94,7 +99,7 @@ public final class VideoActivity extends Activity implements Player.VideoTarget 
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.addView(pos = Ui.text(this, "0:00", 14, Ui.TEXT));
-        line.addView(seek = new SeekBar(this), new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1));
+        line.addView(seek = Ui.seekBar(this), new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1));
         line.addView(dur = Ui.text(this, "0:00", 14, Ui.TEXT));
         bar.addView(line);
         toggle = Ui.button(this, "Pause", true, v -> videoToggle());
@@ -176,6 +181,7 @@ public final class VideoActivity extends Activity implements Player.VideoTarget 
     @Override
     protected void onResume() {
         super.onResume();
+        Ui.use(theme);
         if (track == null) return;
         if (stopped) {
             stopped = false;

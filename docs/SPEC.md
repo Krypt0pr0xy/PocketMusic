@@ -19,7 +19,7 @@ Mindestversion der App ist API 21 (Android 5.0).
 
 ## 3. Bildschirme
 
-Gestaltung: schwarzer Hintergrund (`#000000`), Flächen `#2C2C2C`, Akzent `#5DCAA5`, Text `#EFEFEF`, Nebentext `#B3B3B3`. Tippflächen mindestens 48 dp. Sprache Deutsch.
+Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton, Magazin, Terminal), jeweils hell und dunkel, siehe `Theme.java`. Voreinstellung ist Standard dunkel. Die Web-Oberfläche übernimmt die Farben des Handys, die Videosteuerung ist immer dunkel. Tippflächen mindestens 48 dp. Sprache Deutsch.
 
 1. **Startseite:** große Tasten für Musik, Videos und Playlists mit Anzahl. Unten der laufende Titel mit Pause-Taste. Zugang zu „WLAN-Zugriff“.
 2. **Musikliste:** Titel, Interpret, Suche. Antippen startet die Liste ab diesem Titel.
@@ -28,6 +28,7 @@ Gestaltung: schwarzer Hintergrund (`#000000`), Flächen `#2C2C2C`, Akzent `#5DCA
 5. **Video:** Querformat, 10 Sekunden vor und zurück, Tastensperre. Bedienelemente verschwinden nach 3 Sekunden, das Display bleibt an.
 6. **Playlists:** anlegen, umbenennen, löschen, Titel hinzufügen und entfernen. „Favoriten“ ist fest vorhanden.
 7. **WLAN-Zugriff:** Ein/Aus, Adresse, PIN, Taste „Neue PIN“.
+8. **Einstellungen:** Design, Helligkeit, automatische Update-Suche, Update-Suche von Hand, Android-Einstellungen.
 
 ## 4. Wiedergabe
 
@@ -82,7 +83,7 @@ Antworten sind JSON in UTF-8, außer bei `GET /`. Zeiten in Sekunden, Größen i
 **Status**
 
 ```json
-{"title":"Titel 1","playing":true,"pos":96,"dur":240,"vol":8,"volMax":15,"shuffle":false,"repeat":false,"free":9400000000}
+{"title":"Titel 1","playing":true,"pos":96,"dur":240,"vol":8,"volMax":15,"shuffle":false,"repeat":false,"free":9400000000,"theme":{"--bg":"#000000"}}
 ```
 
 Ohne ausgewählten Titel ist `title` leer, `pos` und `dur` sind 0.

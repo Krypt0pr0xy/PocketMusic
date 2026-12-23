@@ -286,7 +286,7 @@ final class WebServer {
     private void route(Request r, InputStream in, OutputStream out) throws Exception {
         if (r.path.equals("/") && r.method.equals("GET")) {
             lastActivity = SystemClock.elapsedRealtime();
-            send(out, 200, "text/html; charset=utf-8", page());
+            send(out, 200, "text/html; charset=utf-8", themed());
             return;
         }
         if (!r.path.startsWith("/api/")) throw new HttpError(404, "Adresse unbekannt.");
@@ -345,6 +345,12 @@ final class WebServer {
         return page;
     }
 
+    /** Die Seite trägt schon bei der PIN-Abfrage die Farben des Handys. */
+    private byte[] themed() throws Exception {
+        String s = new String(page(), Library.UTF8);
+        return s.replace("/*THEME*/null", Theme.current(ctx).css().toString()).getBytes(Library.UTF8);
+    }
+
     private String status() throws Exception {
         JSONObject o = Ui.onMain(() -> {
             Player p = Player.get();
@@ -358,7 +364,7 @@ final class WebServer {
                     .put("vol", p.volume()).put("volMax", p.volumeMax())
                     .put("shuffle", p.shuffle()).put("repeat", p.repeat());
         });
-        return o.put("free", Library.get().free()).toString();
+        return o.put("free", Library.get().free()).put("theme", Theme.current(ctx).css()).toString();
     }
 
     private static int number(String s, int max) throws HttpError {

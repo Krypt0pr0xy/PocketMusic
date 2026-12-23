@@ -174,11 +174,34 @@ public class AppTest {
         shot(PlaylistsActivity.class);
         shot(PlaylistActivity.class);
         shot(WifiActivity.class);
+        shot(SettingsActivity.class);
         android.content.Intent i = VideoActivity.intent(RuntimeEnvironment.getApplication(), Library.get().list(true).get(0));
         RuntimeEnvironment.setQualifiers("w640dp-h360dp-land-xhdpi");
         save(Robolectric.buildActivity(VideoActivity.class, i).setup().get());
         assertFalse(Player.get().isPlaying());
     }
+
+    @Test
+    public void themes() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        for (String s : Theme.STYLES) {
+            for (int m = Theme.LIGHT; m <= Theme.DARK; m++) {
+                Theme.setStyle(c, s);
+                Theme.setMode(c, m);
+                Theme t = Theme.current(c);
+                assertEquals(s, t.name);
+                assertEquals(m == Theme.DARK, t.dark);
+                assertTrue(call("GET", "/", null, null)[1].contains("applyTheme({\"--bg\""));
+                assertEquals(t.radius + "px", new JSONObject(call("GET", "/api/status")[1]).getJSONObject("theme").getString("--r"));
+                suffix = "-" + s + m;
+                shot(MainActivity.class);
+                shot(SettingsActivity.class);
+            }
+        }
+        suffix = "";
+    }
+
+    private String suffix = "";
 
     private void shot(Class<? extends Activity> c) throws Exception { save(Robolectric.buildActivity(c).setup().get()); }
 
@@ -189,7 +212,7 @@ public class AppTest {
         v.draw(new Canvas(b));
         String dir = System.getenv("SHOTS");
         if (dir == null) return;
-        try (FileOutputStream o = new FileOutputStream(new File(dir, a.getClass().getSimpleName() + ".png"))) {
+        try (FileOutputStream o = new FileOutputStream(new File(dir, a.getClass().getSimpleName() + suffix + ".png"))) {
             b.compress(Bitmap.CompressFormat.PNG, 100, o);
         }
     }

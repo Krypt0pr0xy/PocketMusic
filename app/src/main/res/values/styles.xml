@@ -1,9 +1,117 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Farben wie in Theme.java, für Dialoge und Eingabefelder -->
 <resources>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
+    </style>
+    <color name="bg_standarddark">#000000</color>
+    <style name="StandardDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_standarddark</item>
         <item name="android:colorAccent">#5DCAA5</item>
-        <item name="android:statusBarColor">@android:color/black</item>
-        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:alertDialogTheme">@style/StandardDarkDialog</item>
+    </style>
+    <style name="StandardDarkDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#2C2C2C</item>
+        <item name="android:textColorPrimary">#EFEFEF</item>
+        <item name="android:colorAccent">#5DCAA5</item>
+    </style>
+    <color name="bg_standardlight">#F2F5F7</color>
+    <style name="StandardLight" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg_standardlight</item>
+        <item name="android:colorAccent">#00696B</item>
+        <item name="android:alertDialogTheme">@style/StandardLightDialog</item>
+    </style>
+    <style name="StandardLightDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#111A22</item>
+        <item name="android:colorAccent">#00696B</item>
+    </style>
+    <color name="bg_kontrastdark">#0B0D14</color>
+    <style name="KontrastDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_kontrastdark</item>
+        <item name="android:colorAccent">#7D93FF</item>
+        <item name="android:alertDialogTheme">@style/KontrastDarkDialog</item>
+    </style>
+    <style name="KontrastDarkDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#1C2131</item>
+        <item name="android:textColorPrimary">#F1F3F9</item>
+        <item name="android:colorAccent">#7D93FF</item>
+    </style>
+    <color name="bg_kontrastlight">#E9ECF2</color>
+    <style name="KontrastLight" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg_kontrastlight</item>
+        <item name="android:colorAccent">#1739C9</item>
+        <item name="android:alertDialogTheme">@style/KontrastLightDialog</item>
+    </style>
+    <style name="KontrastLightDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#0B0F1A</item>
+        <item name="android:colorAccent">#1739C9</item>
+    </style>
+    <color name="bg_feuilletondark">#121212</color>
+    <style name="FeuilletonDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_feuilletondark</item>
+        <item name="android:colorAccent">#E8A598</item>
+        <item name="android:alertDialogTheme">@style/FeuilletonDarkDialog</item>
+    </style>
+    <style name="FeuilletonDarkDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#242424</item>
+        <item name="android:textColorPrimary">#ECE9E2</item>
+        <item name="android:colorAccent">#E8A598</item>
+    </style>
+    <color name="bg_feuilletonlight">#FCFBF8</color>
+    <style name="FeuilletonLight" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg_feuilletonlight</item>
+        <item name="android:colorAccent">#8C1C13</item>
+        <item name="android:alertDialogTheme">@style/FeuilletonLightDialog</item>
+    </style>
+    <style name="FeuilletonLightDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">#F6F4EF</item>
+        <item name="android:textColorPrimary">#141414</item>
+        <item name="android:colorAccent">#8C1C13</item>
+    </style>
+    <color name="bg_magazindark">#1A1512</color>
+    <style name="MagazinDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_magazindark</item>
+        <item name="android:colorAccent">#FF8A65</item>
+        <item name="android:alertDialogTheme">@style/MagazinDarkDialog</item>
+    </style>
+    <style name="MagazinDarkDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#2E2621</item>
+        <item name="android:textColorPrimary">#F4EBE3</item>
+        <item name="android:colorAccent">#FF8A65</item>
+    </style>
+    <color name="bg_magazinlight">#FBF6EF</color>
+    <style name="MagazinLight" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg_magazinlight</item>
+        <item name="android:colorAccent">#B83A14</item>
+        <item name="android:alertDialogTheme">@style/MagazinLightDialog</item>
+    </style>
+    <style name="MagazinLightDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:textColorPrimary">#2B211B</item>
+        <item name="android:colorAccent">#B83A14</item>
+    </style>
+    <color name="bg_terminaldark">#050806</color>
+    <style name="TerminalDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_terminaldark</item>
+        <item name="android:colorAccent">#39FF88</item>
+        <item name="android:alertDialogTheme">@style/TerminalDarkDialog</item>
+    </style>
+    <style name="TerminalDarkDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#0F1A13</item>
+        <item name="android:textColorPrimary">#C8F5D6</item>
+        <item name="android:colorAccent">#39FF88</item>
+    </style>
+    <color name="bg_terminallight">#EFF3EC</color>
+    <style name="TerminalLight" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg_terminallight</item>
+        <item name="android:colorAccent">#0B7A3B</item>
+        <item name="android:alertDialogTheme">@style/TerminalLightDialog</item>
+    </style>
+    <style name="TerminalLightDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorBackground">#F7FAF5</item>
+        <item name="android:textColorPrimary">#0D2416</item>
+        <item name="android:colorAccent">#0B7A3B</item>
     </style>
 </resources>

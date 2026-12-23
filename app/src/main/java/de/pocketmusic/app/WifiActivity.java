@@ -11,7 +11,7 @@ public final class WifiActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        screen("WLAN-Zugriff");
+        scrollScreen("WLAN-Zugriff");
         toggle = add(Ui.button(this, "", true, v -> {
             WebServer s = WebServer.get();
             if (s.isRunning()) s.stop();
@@ -23,7 +23,7 @@ public final class WifiActivity extends BaseActivity {
         add(Ui.text(this, "Diese Adresse am PC oder Handy im Browser öffnen:", 16, Ui.MUTED));
         address = add(Ui.bold(Ui.text(this, "", 24, Ui.ACCENT)));
         add(Ui.text(this, "PIN", 16, Ui.MUTED));
-        pin = add(Ui.bold(Ui.text(this, "", 44, Ui.TEXT)));
+        pin = add(Ui.heading(Ui.text(this, "", 44, Ui.TEXT)));
         add(Ui.button(this, "Neue PIN", false, v -> {
             WebServer.get().newPin();
             onServerChanged();

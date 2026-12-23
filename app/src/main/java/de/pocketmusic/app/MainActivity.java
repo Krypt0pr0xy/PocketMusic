@@ -2,7 +2,6 @@ package de.pocketmusic.app;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.RelativeSizeSpan;
@@ -13,7 +12,6 @@ import android.widget.TextView;
 
 /** Startseite, auch als Startbildschirm des Handys nutzbar. */
 public final class MainActivity extends BaseActivity {
-    private static boolean updateChecked;
     private Button music, videos, playlists, toggle, wifi;
     private TextView title;
 
@@ -21,16 +19,14 @@ public final class MainActivity extends BaseActivity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         screen(null);
-        TextView head = Ui.bold(Ui.text(this, "PocketMusic", 26, Ui.TEXT));
+        TextView head = Ui.heading(Ui.text(this, "PocketMusic", 26, Ui.TEXT));
         add(head);
         music = fill(tile(MusicActivity.class));
         videos = fill(tile(VideosActivity.class));
         playlists = fill(tile(PlaylistsActivity.class));
         wifi = Ui.button(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class));
         add(wifi);
-        add(Ui.row(this,
-                Ui.button(this, "Einstellungen", false, v -> startActivity(new Intent(Settings.ACTION_SETTINGS))),
-                Ui.button(this, "Update", false, v -> Updater.check(this, true))));
+        add(Ui.button(this, "Einstellungen", false, v -> open(SettingsActivity.class)));
 
         LinearLayout mini = new LinearLayout(this);
         mini.setGravity(Gravity.CENTER_VERTICAL);
@@ -43,11 +39,12 @@ public final class MainActivity extends BaseActivity {
         mini.addView(toggle, new LinearLayout.LayoutParams(Ui.dp(this, 120), Ui.WRAP));
         mini.setOnClickListener(v -> open(NowPlayingActivity.class));
         root.addView(mini, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+    }
 
-        if (!updateChecked) {
-            updateChecked = true;
-            Updater.check(this, false);
-        }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Updater.autoCheck(this);
     }
 
     private void open(Class<?> c) { startActivity(new Intent(this, c)); }
