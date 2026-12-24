@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PocketMusic
+Comment=Musik und Videos abspielen und aufs Handy laden
+Exec=pocketmusic
+Icon=de.pocketmusic.PocketMusic
+Categories=AudioVideo;Audio;Player;
+Terminal=false
+StartupWMClass=de.pocketmusic.PocketMusic

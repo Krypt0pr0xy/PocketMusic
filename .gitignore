@@ -8,3 +8,7 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+linux/build/
+__pycache__/
+*.deb
+*.zst

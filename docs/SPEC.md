@@ -181,3 +181,10 @@ Auf dem echten Gerät zu prüfen:
 - [ ] Alle Tasten der Web-Oberfläche wirken innerhalb von 2 Sekunden.
 - [ ] Der Server schaltet sich nach 15 Minuten ohne Nutzung ab.
 - [ ] Nach einem Neustart sind Warteschlange und Position noch da.
+
+## 13. Linux-Version
+
+- Fenster mit zwei Ansichten: „Dieser PC“ spielt die Musik- und Videoordner des Benutzers über mpv ab, „Handy“ öffnet die Web-Oberfläche des Handys.
+- „Dieser PC“ benutzt dieselbe Seite und Schnittstelle (Abschnitt 7) über einen Server, der nur lokal erreichbar ist und bei jedem Start einen neuen Zugangsschlüssel bekommt.
+- Hinzugefügte Dateien werden in den Musik- oder Videoordner kopiert, gelöschte landen im Papierkorb.
+- Pakete: `.deb` und `.pkg.tar.zst`. Neue Versionen werden angezeigt, installiert wird von Hand.

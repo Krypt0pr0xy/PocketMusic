@@ -25,6 +25,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .grow{flex:1;min-width:0}
 .name{overflow-wrap:anywhere}
 input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=search]{font:inherit;padding:9px;border-radius:var(--r);border:1px solid var(--dim);background:var(--bg);color:inherit;width:100%;margin-bottom:12px}
 input[type=password]{font:inherit;padding:9px;border-radius:var(--r);border:1px solid var(--dim);background:var(--bg);color:inherit;width:130px}
 #drop{border:2px dashed var(--dim);border-radius:var(--r);padding:24px;text-align:center}
 #drop.over{border-color:var(--accent);background:var(--btn2)}
@@ -78,10 +79,11 @@ progress{width:100%;accent-color:var(--accent)}
 
 <section>
   <div class="row" style="margin-bottom:12px">
-    <h2 class="grow" style="margin:0">Auf dem Handy</h2>
+    <h2 class="grow" style="margin:0" id="where">Auf dem Handy</h2>
     <button data-filter="audio" class="on" aria-pressed="true">Musik</button>
     <button data-filter="video" aria-pressed="false">Videos</button>
   </div>
+  <input type="search" id="search" placeholder="Suchen" aria-label="Suchen">
   <ul id="files"></ul>
 </section>
 </div>
@@ -104,6 +106,9 @@ function applyTheme(t) {
   for (const p in t) document.documentElement.style.setProperty(p, t[p]);
 }
 applyTheme(/*THEME*/null);
+/* Linux-Version: der Server setzt hier true ein */
+const PC = /*PC*/false;
+if (PC) { $('app').append($('drop').parentNode); $('where').textContent = 'Auf diesem PC'; document.querySelector('#drop p').textContent = 'Musik oder Videos hierher ziehen, um sie in deine Sammlung zu kopieren'; }
 const demo = !/^https?:$/.test(location.protocol) || location.search === '?demo';
 let pin = sessionStorage.getItem('pin') || '', filter = 'audio', files = [], timer, dragging = null, free = Infinity;
 
@@ -136,9 +141,9 @@ async function api(method, path, q = {}) {
   return r.status === 204 ? {} : r.json();
 }
 const ERR = {401:'Die PIN stimmt nicht.', 404:'Datei nicht gefunden.', 415:'Dieser Dateityp ist nicht erlaubt.', 429:'Zu viele falsche PINs. Bitte eine Minute warten.', 507:'Der Speicher ist voll.'};
-const errText = (status, body) => { try { const e = JSON.parse(body).error; if (e) return e; } catch (_) {} return ERR[status] || 'Das Handy meldet Fehler ' + status + '.'; };
+const errText = (status, body) => { try { const e = JSON.parse(body).error; if (e) return e; } catch (_) {} return ERR[status] || (PC ? 'Fehler ' : 'Das Handy meldet Fehler ') + status + '.'; };
 const say = t => $('msg').textContent = t || '';
-const fail = e => say(e instanceof TypeError ? 'Handy nicht erreichbar. Ist es im selben WLAN?' : e.message);
+const fail = e => say(e instanceof TypeError ? PC ? 'PocketMusic antwortet nicht. Bitte neu starten.' : 'Handy nicht erreichbar. Ist es im selben WLAN?' : e.message);
 const time = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
 const size = b => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : (b / 1e6).toFixed(1).replace('.', ',') + ' MB';
 
@@ -170,17 +175,17 @@ function button(text, label, fn) {
   b.textContent = text; b.setAttribute('aria-label', label); b.onclick = fn; return b;
 }
 function draw() {
-  $('files').replaceChildren(...files.filter(f => f.type === filter).map(f => {
+  $('files').replaceChildren(...files.filter(f => f.type === filter && f.name.toLowerCase().includes($('search').value.trim().toLowerCase())).map(f => {
     const li = document.createElement('li'), d = document.createElement('div'), m = document.createElement('div');
-    d.className = 'grow name'; d.textContent = f.name; m.className = 'muted'; m.textContent = size(f.size); d.append(m);
+    d.className = 'grow name'; d.textContent = f.name; m.className = 'muted'; m.textContent = size(f.size) + (f.dir ? '  ·  ' + f.dir : ''); d.append(m);
     li.append(d, button('Abspielen', f.name + ' abspielen', () => control('play', f.id)),
       button('Löschen', f.name + ' löschen', async () => {
-        if (!confirm('„' + f.name + '“ endgültig vom Handy löschen?')) return;
+        if (!confirm('„' + f.name + (PC ? '“ in den Papierkorb legen?' : '“ endgültig vom Handy löschen?'))) return;
         try { await api('DELETE', '/api/files', {id: f.id}); await loadFiles(); } catch (e) { fail(e); }
       }));
     return li;
   }));
-  if (!$('files').children.length) $('files').innerHTML = '<li class="muted">Noch keine Dateien. Lade oben welche hoch.</li>';
+  if (!$('files').children.length) $('files').innerHTML = '<li class="muted">' + ($('search').value.trim() ? 'Nichts gefunden.' : 'Noch keine Dateien. Lade oben welche hoch.') + '</li>';
 }
 
 let queue = Promise.resolve();
@@ -221,6 +226,7 @@ for (const [id, cmd] of [['seek', 'seek'], ['vol', 'volume']]) {
   $(id).oninput = () => { dragging = id; if (id === 'seek') $('pos').textContent = time($(id).value); };
   $(id).onchange = () => { const v = $(id).value; control(cmd, v).then(() => dragging = null); };
 }
+$('search').oninput = draw;
 $('pick').onclick = () => $('file').click();
 $('file').onchange = e => { addUploads([...e.target.files]); e.target.value = ''; };
 addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });

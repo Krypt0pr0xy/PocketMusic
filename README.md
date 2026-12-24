@@ -4,6 +4,11 @@ Macht aus einem Samsung Galaxy S3 (GT-I9300, LineageOS mit Android 7.1.2) einen 
 
 **Download:** https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.apk (Android 5 bis 13)
 
+**PC (Linux):** Player für die eigene Musik- und Videosammlung, der sich auch mit dem Handy verbindet.
+
+- Debian 12+, Ubuntu 22.04+, Mint: [PocketMusic.deb](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.deb), dann `sudo apt install ./PocketMusic.deb`
+- Arch, Manjaro: [PocketMusic.pkg.tar.zst](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.pkg.tar.zst), dann `sudo pacman -U PocketMusic.pkg.tar.zst`
+
 ## Benutzen
 
 1. APK installieren („Unbekannte Quellen“ erlauben) und öffnen.
@@ -15,6 +20,8 @@ Liegt der Ordner auf der microSD, löscht Android ihn beim Deinstallieren der Ap
 ## Bauen
 
 - Testen: `LC_ALL=C.UTF-8 ./gradlew testDebugUnitTest`
+- Linux-Version testen (mit mpv und ffmpeg auch die Wiedergabe): `python3 -m unittest discover linux/tests`
+- Nur Linux-Pakete bauen: `scripts/build-linux.sh`
 - Bauen und bereitstellen: `scripts/publish-apk.sh` (braucht `keystore.properties` und den Schlüssel, beide liegen nicht im Git)
 
 Einzelheiten: [Spezifikation](docs/SPEC.md). Die Prüfungen am echten Gerät (Abschnitt 12) stehen noch aus.

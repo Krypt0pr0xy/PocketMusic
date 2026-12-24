@@ -1,0 +1,190 @@
+"""python3 -m unittest discover linux/tests   (Wiedergabetests brauchen mpv und ffmpeg)"""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+from urllib.parse import quote
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from pocketmusic import resources  # noqa: E402
+from pocketmusic.library import Library, clean, kind  # noqa: E402
+from pocketmusic.player import Player  # noqa: E402
+from pocketmusic.server import Server  # noqa: E402
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.music, self.videos = (os.path.join(self.tmp, d) for d in ("Musik", "Videos"))
+        os.mkdir(self.music)
+        os.mkdir(self.videos)
+        self.open()
+        self.addCleanup(self.close)
+
+    def open(self):
+        self.player = Player(os.path.join(self.tmp, "cfg", "state.json"), ["--no-config", "--ao=null", "--vo=null"])
+        self.css = {"--bg": "#123456"}
+        self.server = Server(Library(self.music, self.videos), self.player, os.unlink, lambda: self.css)
+        self.server.start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.player.close()
+
+    def call(self, method, path, body=None, **headers):
+        r = urllib.request.Request(self.server.url + path, body, {"X-Pin": self.server.pin, **headers}, method=method)
+        try:
+            with urllib.request.urlopen(r) as a:
+                code, data = a.status, a.read()
+        except urllib.error.HTTPError as e:
+            code, data = e.code, e.read()
+        return code, json.loads(data) if data[:1] in (b"{", b"[") else data.decode()
+
+    def control(self, cmd, value="", expect=204):
+        code, body = self.call("POST", f"api/control?cmd={cmd}&value={value}")
+        self.assertEqual(expect, code, body)
+
+    def status(self):
+        return self.call("GET", "api/status")[1]
+
+    def wait(self, check, seconds=8):
+        end = time.time() + seconds
+        while time.time() < end:
+            s = self.status()
+            if check(s):
+                return s
+            time.sleep(0.1)
+        self.fail(f"nicht eingetreten: {self.status()}")
+
+
+class ApiTest(Base):
+    def test_access(self):
+        code, page = self.call("GET", "")
+        self.assertEqual(200, code)
+        self.assertIn("const PC = true;", page)
+        self.assertIn('applyTheme({"--bg": "#123456"})', page)
+        self.assertNotIn(self.server.pin, page)
+        self.assertEqual(401, self.call("GET", "api/status", **{"X-Pin": "x"})[0])
+        self.assertEqual(404, self.call("GET", "api/status", Host="evil.example")[0])
+
+    def test_upload_and_delete(self):
+        data = os.urandom(300000)
+        for _ in range(2):
+            self.assertEqual(201, self.call("PUT", "api/upload?name=" + quote("../../Löwe.mp3"), data)[0])
+        self.assertEqual({"Löwe.mp3", "Löwe (2).mp3"}, set(os.listdir(self.music)))
+        with open(os.path.join(self.music, "Löwe.mp3"), "rb") as f:
+            self.assertEqual(data, f.read())
+        self.assertEqual(415, self.call("PUT", "api/upload?name=a.exe", b"x")[0])
+        self.assertEqual(400, self.call("PUT", "api/upload?name=..", b"x")[0])
+        files = self.call("GET", "api/files")[1]
+        self.assertNotIn("path", files[0])
+        self.assertEqual(204, self.call("DELETE", "api/files?id=" + files[0]["id"])[0])
+        self.assertEqual(404, self.call("DELETE", "api/files?id=" + files[0]["id"])[0])
+
+    def test_aborted_upload(self):
+        with socket.create_connection(("127.0.0.1", self.server.server_port)) as s:
+            s.sendall(f"PUT /api/upload?name=a.mp3 HTTP/1.1\r\nHost: {self.server.host}\r\nX-Pin: {self.server.pin}\r\n"
+                      "Content-Length: 999999\r\n\r\nabc".encode())
+        time.sleep(0.5)
+        self.assertEqual([], os.listdir(self.music))
+
+    def test_nothing_to_play(self):
+        if shutil.which("mpv"):
+            self.control("toggle", expect=404)
+        self.control("foo", expect=400)
+        self.control("volume", "101", expect=400)
+
+    def test_names_and_themes(self):
+        self.assertEqual("b.mp3", clean("C:\\x\\b?.mp3"))
+        self.assertLessEqual(len(clean("ä" * 300 + ".flac").encode()), 200)
+        self.assertIsNone(kind(".mp3"))
+        t = resources.themes()
+        self.assertEqual(["Standard", "Kontrast", "Feuilleton", "Magazin", "Terminal"], list(t))
+        self.assertEqual(("#000000", "#ef6461"), (t["Standard"]["dark"]["--bg"], t["Standard"]["dark"]["--bad"]))
+
+
+@unittest.skipUnless(shutil.which("mpv") and shutil.which("ffmpeg"), "mpv oder ffmpeg fehlt")
+class PlaybackTest(Base):
+    def make(self, path, sec, *args):
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"sine=duration={sec}", *args, path], check=True)
+
+    def setUp(self):
+        super().setUp()
+        for n in ("a", "b", "c"):
+            self.make(os.path.join(self.music, n + ".mp3"), 30)
+        self.make(os.path.join(self.videos, "film.mp4"), 40, "-f", "lavfi", "-i", "color=duration=40:size=64x64")
+        self.ids = {f["name"]: f["id"] for f in self.call("GET", "api/files")[1]}
+
+    def test_music(self):
+        self.control("play", self.ids["b.mp3"])
+        s = self.wait(lambda s: s["playing"] and s["dur"] == 30)
+        self.assertEqual("b", s["title"])
+        self.control("next")
+        self.wait(lambda s: s["title"] == "c")
+        self.control("next")
+        self.wait(lambda s: s["title"] == "a")
+        self.control("prev")
+        self.wait(lambda s: s["title"] == "c")
+        self.control("shuffle")
+        self.assertTrue(self.status()["shuffle"])
+        self.wait(lambda s: s["title"] == "c")
+        self.control("shuffle")
+        self.control("seek", "20")
+        self.wait(lambda s: s["pos"] >= 20)
+        self.control("volume", "35")
+        self.control("toggle")
+        self.assertFalse(self.status()["playing"])
+        # Neustart: Titel und Position bleiben, spielt nicht von selbst
+        self.close()
+        self.open()
+        s = self.status()
+        self.assertEqual(("c", False, 35), (s["title"], s["playing"], s["vol"]))
+        self.assertGreaterEqual(s["pos"], 20)
+        self.control("toggle")
+        s = self.wait(lambda s: s["playing"] and s["title"] == "c")
+        self.assertGreaterEqual(s["pos"], 20)
+        # Listenende ohne Wiederholen
+        self.control("seek", "29")
+        s = self.wait(lambda s: not s["playing"])
+        self.assertEqual(("a", 0), (s["title"], s["pos"]))
+
+    def test_delete_current_and_closed_window(self):
+        self.control("play", self.ids["a.mp3"])
+        self.wait(lambda s: s["playing"])
+        self.assertEqual(204, self.call("DELETE", "api/files?id=" + self.ids["a.mp3"])[0])
+        s = self.status()
+        self.assertEqual(("b", False), (s["title"], s["playing"]))
+        self.control("toggle")
+        self.wait(lambda s: s["playing"] and s["title"] == "b" and s["pos"] >= 1)
+        self.player.proc.kill()
+        self.wait(lambda s: not s["playing"])
+        self.control("toggle")
+        self.wait(lambda s: s["playing"] and s["title"] == "b")
+
+    def test_video_resumes_and_broken_file_is_skipped(self):
+        self.control("play", self.ids["film.mp4"])
+        self.wait(lambda s: s["playing"] and s["title"] == "film" and s["dur"] == 40)
+        self.control("seek", "15")
+        self.wait(lambda s: s["pos"] >= 15)
+        with open(os.path.join(self.music, "b.mp3"), "wb") as f:
+            f.write(b"kaputt" * 100)
+        self.control("play", self.ids["b.mp3"])
+        self.wait(lambda s: s["title"] == "c" and s["playing"])
+        self.control("play", self.ids["film.mp4"])
+        self.wait(lambda s: s["title"] == "film" and s["playing"] and s["pos"] >= 15)
+        self.control("seek", "39")
+        self.wait(lambda s: s["title"] != "film")
+        self.assertEqual({}, self.player.state["videos"])
+
+
+if __name__ == "__main__":
+    unittest.main()
