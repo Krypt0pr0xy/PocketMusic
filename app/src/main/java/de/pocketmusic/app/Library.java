@@ -10,10 +10,12 @@ import android.os.Process;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.Charset;
@@ -35,6 +37,9 @@ final class Library {
     private static final List<String> AUDIO = Arrays.asList("mp3", "m4a", "aac", "flac", "ogg", "wav");
     private static final List<String> VIDEO = Arrays.asList("mp4", "m4v", "3gp", "mkv", "webm");
     private static final Library INSTANCE = new Library();
+
+    private static final long RESERVE = 50L << 20, FAT32_MAX = 0xFFFFFFFFL;
+    private final Object storeLock = new Object();
 
     interface Listener { void onLibraryChanged(); }
 
@@ -215,6 +220,95 @@ final class Library {
         boolean ok = t.file.delete() || !t.file.exists();
         scan();
         return ok;
+    }
+
+    // ---- Neue Dateien
+
+    /** Datei ließ sich nicht speichern; die Meldung ist für den Benutzer bestimmt. */
+    static final class StoreException extends IOException {
+        StoreException(String message) { super(message); }
+    }
+
+    interface Progress { void at(long bytes) throws IOException; }
+
+    /**
+     * Schreibt nach &lt;name&gt;.part und benennt erst nach vollständigem Empfang um. Überschreibt nie.
+     * size = -1: unbekannt, bis zum Ende lesen. Danach muss scan() folgen.
+     */
+    File store(String name, InputStream in, long size, Progress progress) throws IOException {
+        if (size > free() - RESERVE) throw new StoreException("Der Speicher ist voll.");
+        if (size > FAT32_MAX && removable) throw new StoreException("Dateien über 4 GB passen nicht auf die microSD-Karte.");
+        File base = root, dir = dir(videoType(name)), part;
+        synchronized (storeLock) {
+            File target = unique(dir, name);
+            if (!target.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator))
+                throw new StoreException("Ungültiger Dateiname.");
+            part = new File(dir, target.getName() + ".part");
+            boolean created;
+            try {
+                created = part.createNewFile();
+            } catch (IOException e) {
+                created = false;
+            }
+            if (!created) throw new StoreException("Der Speicher ist nicht beschreibbar.");
+        }
+        File done = null;
+        try {
+            receive(in, part, size, progress);
+            synchronized (storeLock) {
+                File target = new File(dir, part.getName().substring(0, part.getName().length() - 5));
+                if (target.exists()) target = unique(dir, name);
+                if (part.renameTo(target)) done = target;
+            }
+            if (done == null) throw new StoreException("Die Datei ließ sich nicht speichern.");
+            return done;
+        } finally {
+            if (done == null) part.delete();
+        }
+    }
+
+    private void receive(InputStream in, File part, long size, Progress progress) throws IOException {
+        FileOutputStream f = null;
+        try {
+            f = new FileOutputStream(part);
+            byte[] buf = new byte[65536];
+            long got = 0, check = 0;
+            while (size < 0 || got < size) {
+                int n = in.read(buf, 0, size < 0 ? buf.length : (int) Math.min(buf.length, size - got));
+                if (n < 0) {
+                    if (size < 0) break;
+                    throw new EOFException();
+                }
+                try {
+                    f.write(buf, 0, n);
+                } catch (IOException e) {
+                    throw new StoreException(got > FAT32_MAX - buf.length
+                            ? "Schreibfehler: Dateien über 4 GB passen nicht auf diesen Speicher."
+                            : "Schreibfehler: Speicher voll oder Karte entfernt.");
+                }
+                got += n;
+                progress.at(got);
+                if (size < 0 && got - check > 8 << 20) {
+                    check = got;
+                    if (free() < RESERVE) throw new StoreException("Der Speicher ist voll.");
+                }
+            }
+            try {
+                f.getFD().sync();
+            } catch (IOException e) {
+                throw new StoreException("Schreibfehler: Speicher voll oder Karte entfernt.");
+            }
+        } finally {
+            close(f);
+        }
+    }
+
+    private static File unique(File dir, String name) {
+        int dot = name.lastIndexOf('.');
+        File f = new File(dir, name);
+        for (int i = 2; f.exists() || new File(dir, f.getName() + ".part").exists(); i++)
+            f = new File(dir, name.substring(0, dot) + " (" + i + ")" + name.substring(dot));
+        return f;
     }
 
     void addListener(Listener l) { listeners.add(l); }

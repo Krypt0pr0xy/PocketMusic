@@ -181,6 +181,70 @@ public class AppTest {
         assertFalse(Player.get().isPlaying());
     }
 
+    private JSONObject download(String url) throws Exception {
+        assertEquals("201", call("POST", "/api/download?url=" + java.net.URLEncoder.encode(url, "UTF-8"))[0]);
+        for (int i = 0; i < 500; i++) {
+            JSONObject d = new JSONObject(call("GET", "/api/status")[1]).getJSONArray("downloads").getJSONObject(0);
+            if (d.getString("state").equals("done") || d.getString("state").equals("error")) return d;
+            Thread.sleep(10);
+        }
+        throw new AssertionError("Download hängt");
+    }
+
+    @Test
+    public void downloads() throws Exception {
+        byte[] data = new byte[700000];
+        new Random(2).nextBytes(data);
+        java.net.ServerSocket web = new java.net.ServerSocket(0);
+        String base = "http://127.0.0.1:" + web.getLocalPort();
+        client.submit(() -> {
+            while (true) {
+                try (Socket s = web.accept()) {
+                    java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream()));
+                    String p = r.readLine().split(" ")[1].split("\\?")[0];
+                    while (!r.readLine().isEmpty()) ;
+                    byte[] body = data;
+                    String head = "200 OK\r\nContent-Type: audio/mpeg";
+                    if (p.equals("/moved")) head = "302 Found\r\nLocation: /Lied%20eins.mp3?x=1";
+                    if (p.equals("/get")) head += "\r\nContent-Disposition: attachment; filename=\"x.mp3\"; filename*=UTF-8''L%C3%B6we.mp3";
+                    if (p.equals("/feed")) {
+                        head = "200 OK\r\nContent-Type: application/rss+xml";
+                        body = "<rss><enclosure length='1' url='/stream?a=1&amp;b=2'/></rss>".getBytes("UTF-8");
+                    }
+                    if (p.equals("/page")) {
+                        head = "200 OK\r\nContent-Type: text/html; charset=utf-8";
+                        body = "<p>nichts</p>".getBytes("UTF-8");
+                    }
+                    if (p.equals("/missing")) head = "404 Not Found";
+                    if (!p.equals("/stream")) head += "\r\nContent-Length: " + (body.length + (p.equals("/short") ? 10 : 0));
+                    s.getOutputStream().write(("HTTP/1.1 " + head + "\r\nConnection: close\r\n\r\n").getBytes("UTF-8"));
+                    s.getOutputStream().write(body);
+                } catch (java.net.SocketException e) {
+                    if (web.isClosed()) return null;
+                }
+            }
+        });
+        try {
+            File dir = Library.get().dir(false);
+            assertEquals("done", download("Schau: " + base + "/moved").getString("state"));
+            assertArrayEquals(data, Files.readAllBytes(new File(dir, "Lied eins.mp3").toPath()));
+            assertEquals("Löwe.mp3", download(base + "/get").getString("name"));
+            assertEquals("stream.mp3", download(base + "/feed").getString("name"));
+            assertArrayEquals(data, Files.readAllBytes(new File(dir, "stream.mp3").toPath()));
+            assertTrue(download(base + "/page").getString("error").contains("keine Musik"));
+            assertTrue(download(base + "/missing").getString("error").contains("nichts"));
+            assertEquals("error", download(base + "/short").getString("state"));
+            assertEquals(3, dir.list().length);
+            assertEquals("400", call("POST", "/api/download?url=ftp%3A%2F%2Fx%2Fa.mp3")[0]);
+            shot(DownloadActivity.class);
+            int id = Downloader.get().list().get(0).id;
+            assertEquals("204", call("DELETE", "/api/download?id=" + id)[0]);
+            assertEquals("404", call("DELETE", "/api/download?id=" + id)[0]);
+        } finally {
+            web.close();
+        }
+    }
+
     @Test
     public void themes() throws Exception {
         Context c = RuntimeEnvironment.getApplication();

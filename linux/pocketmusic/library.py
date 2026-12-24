@@ -28,6 +28,10 @@ def clean(raw):
     return base.strip() + ext
 
 
+class StoreError(Exception):
+    pass
+
+
 class Library:
     def __init__(self, music, videos):
         self.dirs = {"audio": music, "video": videos}
@@ -61,7 +65,7 @@ class Library:
         return shutil.disk_usage(p).free
 
     def store(self, name, read, size):
-        """Schreibt nach <name>.part und benennt erst nach vollständigem Empfang um."""
+        """Schreibt nach <name>.part und benennt erst nach vollständigem Empfang um. size -1 = bis zum Ende."""
         folder = self.dirs[kind(name)]
         os.makedirs(folder, exist_ok=True)
         base, ext = os.path.splitext(name)
@@ -73,12 +77,18 @@ class Library:
         try:
             with out:
                 left = size
-                while left > 0:
-                    b = read(min(left, 1 << 18))
+                while left:
+                    b = read(min(left, 1 << 18) if left > 0 else 1 << 18)
                     if not b:
+                        if size < 0:
+                            break
                         raise ConnectionError("Upload abgebrochen")
-                    out.write(b)
-                    left -= len(b)
+                    try:
+                        out.write(b)
+                    except OSError as e:
+                        raise StoreError(f"Schreibfehler: {e.strerror}") from None
+                    if size >= 0:
+                        left -= len(b)
             os.rename(target + ".part", target)
         except BaseException:
             os.unlink(target + ".part")

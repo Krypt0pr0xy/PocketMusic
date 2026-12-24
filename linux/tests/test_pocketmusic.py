@@ -6,10 +6,12 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -102,6 +104,58 @@ class ApiTest(Base):
             self.control("toggle", expect=404)
         self.control("foo", expect=400)
         self.control("volume", "101", expect=400)
+
+    def test_downloads(self):
+        data = os.urandom(400000)
+
+        class Web(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                p, body, code, ctype = self.path.split("?")[0], data, 200, "audio/mpeg"
+                if p == "/moved":
+                    self.send_response(302)
+                    self.send_header("Location", "/Lied%20eins.mp3?x=1")
+                    return self.end_headers()
+                if p == "/feed":
+                    body, ctype = b"<rss><enclosure url='/stream?a=1&amp;b=2'/></rss>", "application/rss+xml"
+                elif p == "/page":
+                    body, ctype = b"<p>nichts</p>", "text/html"
+                elif p == "/missing":
+                    code = 404
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                if p == "/get":
+                    self.send_header("Content-Disposition", "attachment; filename*=UTF-8''L%C3%B6we.mp3")
+                if p != "/stream":
+                    self.send_header("Content-Length", str(len(body) + (10 if p == "/short" else 0)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        web = ThreadingHTTPServer(("127.0.0.1", 0), Web)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        self.addCleanup(web.server_close)
+        self.addCleanup(web.shutdown)
+
+        def load(path):
+            url = quote(f"Schau: http://127.0.0.1:{web.server_port}{path}", safe="")
+            self.assertEqual(201, self.call("POST", "api/download?url=" + url)[0])
+            return self.wait(lambda s: s["downloads"][0]["state"] in ("done", "error"))["downloads"][0]
+
+        self.assertEqual("Lied eins.mp3", load("/moved")["name"])
+        self.assertEqual("Löwe.mp3", load("/get")["name"])
+        self.assertEqual("stream.mp3", load("/feed")["name"])
+        with open(os.path.join(self.music, "stream.mp3"), "rb") as f:
+            self.assertEqual(data, f.read())
+        self.assertIn("keine Musik", load("/page")["error"])
+        self.assertIn("nichts", load("/missing")["error"])
+        d = load("/short")
+        self.assertEqual("error", d["state"])
+        self.assertEqual(3, len(os.listdir(self.music)))
+        self.assertEqual(400, self.call("POST", "api/download?url=" + quote("file:///etc/passwd", safe=""))[0])
+        self.assertEqual(204, self.call("DELETE", f"api/download?id={d['id']}")[0])
+        self.assertEqual(404, self.call("DELETE", f"api/download?id={d['id']}")[0])
 
     def test_names_and_themes(self):
         self.assertEqual("b.mp3", clean("C:\\x\\b?.mp3"))

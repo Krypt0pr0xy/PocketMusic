@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from . import library, resources
+from .downloader import Downloader
 from .player import PlayerError
 
 RESERVE = 50 << 20
@@ -24,6 +25,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, lib, player, trash, theme):
         """trash(path) legt eine Datei in den Papierkorb, theme() liefert die CSS-Variablen"""
         self.lib, self.player, self.trash, self.theme = lib, player, trash, theme
+        self.downloads = Downloader(lib, RESERVE)
         self.pin = secrets.token_urlsafe(24)
         super().__init__(("127.0.0.1", 0), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
@@ -63,7 +65,8 @@ class Handler(BaseHTTPRequestHandler):
                 page = resources.page().replace("/*THEME*/null", json.dumps(s.theme())).replace("/*PC*/false", "true")
                 return self._send(200, page.encode(), "text/html; charset=utf-8")
             route = {"GET /api/status": self.status, "GET /api/files": self.files, "POST /api/control": self.control,
-                     "DELETE /api/files": self.delete, "PUT /api/upload": self.upload}.get(f"{self.command} {u.path}")
+                     "DELETE /api/files": self.delete, "PUT /api/upload": self.upload,
+                     "POST /api/download": self.download, "DELETE /api/download": self.cancel}.get(f"{self.command} {u.path}")
             if not u.path.startswith("/api/"):
                 raise HttpError(404, "Adresse unbekannt.")
             if not hmac.compare_digest((self.headers.get("X-Pin") or "").encode(), s.pin.encode()):
@@ -82,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def status(self):
         s = self.server
-        self._json(200, {**s.player.status(), "free": s.lib.free(), "theme": s.theme()})
+        self._json(200, {**s.player.status(), "free": s.lib.free(), "theme": s.theme(), "downloads": s.downloads.list()})
 
     def files(self):
         self._json(200, [{k: v for k, v in f.items() if k != "path"} for f in self.server.lib.scan()])
@@ -140,6 +143,16 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(500, f"Die Datei lässt sich nicht in den Papierkorb legen: {e}") from None
         self._send(204)
 
+    def download(self):
+        if not self.server.downloads.add(self.q.get("url")):
+            raise HttpError(400, "Das ist kein Link. Er muss mit http:// oder https:// beginnen.")
+        self._json(201, {})
+
+    def cancel(self):
+        if not self.server.downloads.remove(self.q.get("id", "")):
+            raise HttpError(404, "Download nicht gefunden.")
+        self._send(204)
+
     def upload(self):
         length = self.headers.get("Content-Length")
         if length is None:
@@ -155,6 +168,8 @@ class Handler(BaseHTTPRequestHandler):
             self.server.lib.store(name, self.rfile.read, int(length))
         except (ConnectionError, TimeoutError):
             raise
+        except library.StoreError as e:
+            raise HttpError(507, str(e)) from None
         except OSError as e:
             raise HttpError(507, f"Schreibfehler: {e.strerror}") from None
         self._json(201, {})

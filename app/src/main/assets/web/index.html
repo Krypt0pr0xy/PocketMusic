@@ -75,6 +75,12 @@ progress{width:100%;accent-color:var(--accent)}
     <input type="file" id="file" multiple accept="audio/*,video/*" hidden>
   </div>
   <ul id="uploads"></ul>
+  <form class="row" id="linkForm" style="margin-top:16px">
+    <input type="search" class="grow" id="link" placeholder="Oder Link einfügen: https://…" aria-label="Link" autocomplete="off" style="margin:0">
+    <button>Laden</button>
+  </form>
+  <p class="muted" style="margin:8px 0 0">Link zu einer Datei, zu einer Seite mit eingebetteter Datei oder zu einem Podcast-Feed (neueste Folge). YouTube, Spotify und Ähnliches gehen nicht.</p>
+  <ul id="downloads"></ul>
 </section>
 
 <section>
@@ -158,6 +164,7 @@ async function refresh() {
   for (const k of ['shuffle', 'repeat']) { $(k).classList.toggle('on', s[k]); $(k).setAttribute('aria-pressed', s[k]); }
   free = s.free;
   applyTheme(s.theme);
+  drawDownloads(s.downloads || []);
   $('info').textContent = size(s.free) + ' frei';
 }
 async function poll() {
@@ -187,6 +194,32 @@ function draw() {
   }));
   if (!$('files').children.length) $('files').innerHTML = '<li class="muted">' + ($('search').value.trim() ? 'Nichts gefunden.' : 'Noch keine Dateien. Lade oben welche hoch.') + '</li>';
 }
+
+let finished = null, downloadKey = '';
+function drawDownloads(list) {
+  const done = list.filter(d => d.state === 'done').map(d => d.id);
+  if (finished && done.some(id => !finished.includes(id))) loadFiles().catch(fail);
+  finished = done;
+  const k = JSON.stringify(list);
+  if (k === downloadKey) return;
+  downloadKey = k;
+  $('downloads').replaceChildren(...list.map(d => {
+    const li = document.createElement('li'), box = document.createElement('div'), t = document.createElement('div'), active = d.state === 'wait' || d.state === 'run';
+    box.className = 'grow name'; box.textContent = d.name; t.className = 'muted';
+    t.textContent = d.state === 'wait' ? 'Wartet' : d.state === 'done' ? 'Fertig' : d.state === 'error' ? 'Fehlgeschlagen: ' + d.error : d.size > 0 ? size(d.got) + ' von ' + size(d.size) : size(d.got) + ' geladen';
+    if (d.state === 'run') { const p = document.createElement('progress'); p.max = 1; if (d.size > 0) p.value = d.got / d.size; box.append(p); }
+    box.append(t);
+    li.append(box, button(active ? 'Abbrechen' : 'Ausblenden', d.name + (active ? ' abbrechen' : ' ausblenden'), async () => {
+      try { await api('DELETE', '/api/download', {id: d.id}); await refresh(); } catch (e) { fail(e); }
+    }));
+    return li;
+  }));
+}
+$('linkForm').onsubmit = async e => {
+  e.preventDefault();
+  if (demo) return say('In der Demo wird nichts geladen.');
+  try { await api('POST', '/api/download', {url: $('link').value}); $('link').value = ''; say(); await refresh(); } catch (x) { fail(x); }
+};
 
 let queue = Promise.resolve();
 function addUploads(list) {

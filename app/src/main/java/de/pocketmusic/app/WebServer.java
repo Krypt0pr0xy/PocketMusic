@@ -21,9 +21,6 @@ import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -46,7 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class WebServer {
     static final int PORT = 8080;
     private static final int MAX_CONNECTIONS = 8, TIMEOUT_MS = 30000, MAX_WRONG = 5, MAX_HEAD = 16384;
-    private static final long IDLE_MS = 15 * 60000L, LOCK_MS = 60000L, RESERVE = 50L << 20, FAT32_MAX = 0xFFFFFFFFL;
+    private static final long IDLE_MS = 15 * 60000L, LOCK_MS = 60000L;
     private static final WebServer INSTANCE = new WebServer();
 
     interface Listener { void onServerChanged(); }
@@ -76,7 +73,6 @@ final class WebServer {
     private int wrong;
     private long lockedUntil;
     private byte[] page;
-    private final Object fileLock = new Object();
     private final Semaphore slots = new Semaphore(MAX_CONNECTIONS);
     private final AtomicInteger uploads = new AtomicInteger();
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -311,6 +307,14 @@ final class WebServer {
                 upload(r, in);
                 sendJson(out, 201, "{}");
                 break;
+            case "POST /api/download":
+                if (!Downloader.get().add(r.query.get("url"))) throw new HttpError(400, "Das ist kein Link. Er muss mit http:// oder https:// beginnen.");
+                sendJson(out, 201, "{}");
+                break;
+            case "DELETE /api/download":
+                if (!Downloader.get().remove(number(r.query.get("id"), Integer.MAX_VALUE))) throw new HttpError(404, "Download nicht gefunden.");
+                send(out, 204, null, null);
+                break;
             default:
                 throw new HttpError(404, "Adresse unbekannt.");
         }
@@ -364,7 +368,7 @@ final class WebServer {
                     .put("vol", p.volume()).put("volMax", p.volumeMax())
                     .put("shuffle", p.shuffle()).put("repeat", p.repeat());
         });
-        return o.put("free", Library.get().free()).put("theme", Theme.current(ctx).css()).toString();
+        return o.put("free", Library.get().free()).put("downloads", Downloader.get().json()).put("theme", Theme.current(ctx).css()).toString();
     }
 
     private static int number(String s, int max) throws HttpError {
@@ -447,69 +451,17 @@ final class WebServer {
         }
         String name = clean(r.query.get("name"));
         if (size < 0 || name.length() == 0) throw new HttpError(400, "Ungültiger Dateiname oder ungültige Größe.");
-        Boolean video = Library.videoType(name);
-        if (video == null) throw new HttpError(415, "Dieser Dateityp ist nicht erlaubt.");
-        Library lib = Library.get();
-        if (size > lib.free() - RESERVE) throw new HttpError(507, "Der Speicher ist voll.");
-        if (size > FAT32_MAX && lib.removable())
-            throw new HttpError(507, "Dateien über 4 GB passen nicht auf die microSD-Karte.");
-
-        File dir = lib.dir(video), part;
-        synchronized (fileLock) {
-            File target = unique(dir, name);
-            if (!target.getCanonicalPath().startsWith(lib.root().getCanonicalPath() + File.separator))
-                throw new HttpError(400, "Ungültiger Dateiname.");
-            part = new File(dir, target.getName() + ".part");
-            if (!part.createNewFile()) throw new HttpError(507, "Der Speicher ist nicht beschreibbar.");
-        }
+        if (Library.videoType(name) == null) throw new HttpError(415, "Dieser Dateityp ist nicht erlaubt.");
         uploads.incrementAndGet();
-        boolean done = false;
         try {
-            receive(in, part, size);
-            synchronized (fileLock) {
-                String planned = part.getName().substring(0, part.getName().length() - 5);
-                File target = new File(dir, planned);
-                if (target.exists()) target = unique(dir, name);
-                done = part.renameTo(target);
-            }
-            if (!done) throw new HttpError(507, "Die Datei ließ sich nicht speichern.");
+            Library.get().store(name, in, size, n -> lastActivity = SystemClock.elapsedRealtime());
+        } catch (Library.StoreException e) {
+            throw new HttpError(507, e.getMessage());
         } finally {
-            if (!done) part.delete();
             lastActivity = SystemClock.elapsedRealtime();
             uploads.decrementAndGet();
         }
-        lib.scan();
-    }
-
-    private static void receive(InputStream in, File part, long size) throws IOException, HttpError {
-        FileOutputStream f = null;
-        try {
-            try {
-                f = new FileOutputStream(part);
-            } catch (IOException e) {
-                throw new HttpError(507, "Der Speicher ist nicht beschreibbar.");
-            }
-            byte[] buf = new byte[65536];
-            for (long left = size; left > 0; ) {
-                int n = in.read(buf, 0, (int) Math.min(buf.length, left));
-                if (n < 0) throw new EOFException();
-                try {
-                    f.write(buf, 0, n);
-                } catch (IOException e) {
-                    throw new HttpError(507, size > FAT32_MAX
-                            ? "Schreibfehler: Dateien über 4 GB passen nicht auf diesen Speicher."
-                            : "Schreibfehler: Speicher voll oder Karte entfernt.");
-                }
-                left -= n;
-            }
-            try {
-                f.getFD().sync();
-            } catch (IOException e) {
-                throw new HttpError(507, "Schreibfehler: Speicher voll oder Karte entfernt.");
-            }
-        } finally {
-            Library.close(f);
-        }
+        Library.get().scan();
     }
 
     /** Entfernt Pfade und verbotene Zeichen, höchstens 200 Byte. Leer = ungültig. */
@@ -523,14 +475,6 @@ final class WebServer {
         while (base.length() > 0 && (base + ext).getBytes(Library.UTF8).length > 200)
             base = base.substring(0, base.offsetByCodePoints(base.length(), -1));
         return base.trim() + ext;
-    }
-
-    private static File unique(File dir, String name) {
-        int dot = name.lastIndexOf('.');
-        File f = new File(dir, name);
-        for (int i = 2; f.exists() || new File(dir, f.getName() + ".part").exists(); i++)
-            f = new File(dir, name.substring(0, dot) + " (" + i + ")" + name.substring(dot));
-        return f;
     }
 
     // ---- Antworten

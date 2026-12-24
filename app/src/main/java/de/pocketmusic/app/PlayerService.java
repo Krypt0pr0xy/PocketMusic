@@ -25,7 +25,8 @@ public final class PlayerService extends Service {
     };
 
     private static boolean needed() {
-        return Player.get().isPlaying() || Player.get().video() != null || WebServer.get().isRunning();
+        return Player.get().isPlaying() || Player.get().video() != null || WebServer.get().isRunning()
+                || Downloader.get().current() != null;
     }
 
     static void sync(Context c) {
@@ -87,7 +88,9 @@ public final class PlayerService extends Service {
             String address = WebServer.get().address();
             text = "WLAN-Zugriff: " + (address == null ? "an" : address);
         }
-        Class<?> target = t == null ? WifiActivity.class : t.video ? VideoActivity.class : NowPlayingActivity.class;
+        Downloader.Item d = Downloader.get().current();
+        if (d != null) text = "Lädt: " + d.name;
+        Class<?> target = t == null ? (d != null ? DownloadActivity.class : WifiActivity.class) : t.video ? VideoActivity.class : NowPlayingActivity.class;
         Notification.Builder b = new Notification.Builder(this)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(t == null ? "PocketMusic" : t.display())

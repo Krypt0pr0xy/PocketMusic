@@ -29,6 +29,7 @@ Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton
 6. **Playlists:** anlegen, umbenennen, löschen, Titel hinzufügen und entfernen. „Favoriten“ ist fest vorhanden.
 7. **WLAN-Zugriff:** Ein/Aus, Adresse, PIN, Taste „Neue PIN“.
 8. **Einstellungen:** Design, Helligkeit, automatische Update-Suche, Update-Suche von Hand, Android-Einstellungen.
+9. **Link laden:** Link einfügen oder aus dem Browser teilen, Liste mit Fortschritt. Geladen werden direkte Dateilinks, in Seiten eingebettete Dateien und die neueste Folge eines Podcast-Feeds. Portale mit eigenem Player (YouTube, Spotify) gehen nicht.
 
 ## 4. Wiedergabe
 
@@ -79,11 +80,13 @@ Antworten sind JSON in UTF-8, außer bei `GET /`. Zeiten in Sekunden, Größen i
 | `GET /api/files` | Alle Dateien | 200 |
 | `PUT /api/upload?name=…` | Hochladen, Dateiinhalt als Body | 201, leeres Objekt `{}` |
 | `DELETE /api/files?id=…` | Datei löschen | 204 |
+| `POST /api/download?url=…` | Link laden, Fortschritt steht unter `downloads` im Status | 201 |
+| `DELETE /api/download?id=…` | Download abbrechen oder ausblenden | 204 |
 
 **Status**
 
 ```json
-{"title":"Titel 1","playing":true,"pos":96,"dur":240,"vol":8,"volMax":15,"shuffle":false,"repeat":false,"free":9400000000,"theme":{"--bg":"#000000"}}
+{"title":"Titel 1","playing":true,"pos":96,"dur":240,"vol":8,"volMax":15,"shuffle":false,"repeat":false,"free":9400000000,"theme":{"--bg":"#000000"},"downloads":[{"id":1,"name":"Folge 1.mp3","state":"run","got":5,"size":10,"error":""}]}
 ```
 
 Ohne ausgewählten Titel ist `title` leer, `pos` und `dur` sind 0.

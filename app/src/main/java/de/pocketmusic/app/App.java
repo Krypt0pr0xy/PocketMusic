@@ -10,6 +10,7 @@ public final class App extends Application {
         Playlists.get().init(this);
         VideoStore.init(this);
         WebServer.get().init(this);
+        Downloader.get().init(this);
         Player.init(this);
     }
 }
