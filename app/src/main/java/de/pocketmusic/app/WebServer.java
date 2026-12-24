@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
@@ -402,6 +403,8 @@ final class WebServer {
                     Track t = Library.get().byId(value);
                     if (t == null) throw new HttpError(404, "Datei nicht gefunden.");
                     if (t.video) {
+                        if (Build.VERSION.SDK_INT >= 29 && !App.visible()) // Android erlaubt es sonst nicht
+                            throw new HttpError(409, "Für Videos bitte zuerst PocketMusic am Handy öffnen.");
                         ctx.startActivity(VideoActivity.intent(ctx, t).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     } else {
                         List<Track> all = Library.get().list(false);
@@ -522,6 +525,7 @@ final class WebServer {
             case 400: return "Bad Request";
             case 401: return "Unauthorized";
             case 404: return "Not Found";
+            case 409: return "Conflict";
             case 411: return "Length Required";
             case 415: return "Unsupported Media Type";
             case 429: return "Too Many Requests";

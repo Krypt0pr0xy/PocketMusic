@@ -3,14 +3,16 @@ package de.pocketmusic.app;
 import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 /** Gemeinsamer Aufbau: Überschrift und Elemente untereinander. */
 abstract class BaseActivity extends Activity implements Player.Listener, Library.Listener, WebServer.Listener {
-    protected LinearLayout root;
+    protected LinearLayout root, bar;
 
     private Theme theme;
 
@@ -21,30 +23,45 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
         Ui.use(theme);
         super.onCreate(b);
         boolean icons = Build.VERSION.SDK_INT >= 23; // dunkle Symbole in der Statusleiste erst ab Android 6
-        getWindow().setStatusBarColor(theme.dark || icons ? theme.bg : 0xFF000000);
-        if (!theme.dark && icons) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        getWindow().setStatusBarColor(theme.dark || icons ? theme.header : 0xFF000000);
+        if (!theme.dark && icons && theme.header == theme.bg) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         getWindow().setNavigationBarColor(0xFF000000);
     }
 
     /** Wie screen(), aber für lange Inhalte scrollbar. */
     protected void scrollScreen(String title) {
         screen(title);
-        ((ViewGroup) root.getParent()).removeView(root);
+        ViewGroup page = (ViewGroup) root.getParent();
+        page.removeView(root);
         ScrollView s = new ScrollView(this);
-        s.setBackgroundColor(Ui.BG);
         s.addView(root);
-        setContentView(s);
+        page.addView(s, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
     }
 
+    /** Kopfzeile mit Zurück-Pfeil, darunter der Inhalt. */
     protected void screen(String title) {
+        LinearLayout page = Ui.column(this);
+        page.setBackgroundColor(Ui.BG);
+        page.setFocusableInTouchMode(true); // Suchfeld soll nicht sofort den Fokus bekommen
+        int p = Ui.dp(this, 16), size = Ui.dp(this, 48);
+        bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Ui.HEADER);
+        bar.setPadding(p / 4, p / 4, p / 4, p / 4);
+        if (back()) bar.addView(Ui.iconButton(this, R.drawable.ic_back, "Zurück", Ui.ON_HEADER, v -> finish()), size, size);
+        TextView t = Ui.oneLine(Ui.heading(Ui.text(this, title, 21, Ui.ON_HEADER)));
+        t.setPadding(back() ? p / 4 : p * 3 / 4, 0, p / 2, 0);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setMinimumHeight(size);
+        bar.addView(t, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        page.addView(bar);
         root = Ui.column(this);
-        root.setBackgroundColor(Ui.BG);
-        root.setFocusableInTouchMode(true); // Suchfeld soll nicht sofort den Fokus bekommen
-        int p = Ui.dp(this, 16);
-        root.setPadding(p, p, p, p);
-        if (title != null) add(Ui.oneLine(Ui.heading(Ui.text(this, title, 24, Ui.TEXT))));
-        setContentView(root);
+        root.setPadding(p, p * 3 / 4, p, p);
+        page.addView(root, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        setContentView(page);
     }
+
+    protected boolean back() { return true; }
 
     protected <V extends View> V add(V v) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);

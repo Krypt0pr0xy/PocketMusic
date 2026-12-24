@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.SeekBar;
@@ -31,7 +33,9 @@ import java.util.concurrent.TimeUnit;
 /** Farben und kleine Bausteine für die Oberfläche. */
 final class Ui {
     /** Farben des Themes der sichtbaren Oberfläche, gesetzt von {@link #use} */
-    static int BG, SURFACE, SURFACE_PRESSED, LINE, ACCENT, ACCENT_PRESSED, ON_ACCENT, TEXT, MUTED;
+    static int BG, SURFACE, SURFACE_PRESSED, LINE, ACCENT, TEXT, MUTED, HEADER, ON_HEADER;
+    private static int fill, onFill, btn, onBtn;
+    private static boolean frame, plain, stripe;
     private static int radius;
     private static Typeface head = Typeface.DEFAULT_BOLD;
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -47,8 +51,15 @@ final class Ui {
         SURFACE_PRESSED = t.pressed;
         LINE = t.line;
         ACCENT = t.accent;
-        ACCENT_PRESSED = mix(t.accent, t.onAccent);
-        ON_ACCENT = t.onAccent;
+        HEADER = t.header;
+        ON_HEADER = t.onHeader;
+        fill = t.fill;
+        onFill = t.onFill;
+        btn = t.btn;
+        onBtn = t.onBtn;
+        frame = t.name.equals("Terminal");   // Karten mit Rahmen
+        plain = t.name.equals("Feuilleton"); // Listen ohne Karten, nur mit Linien
+        stripe = t.name.equals("Kontrast");  // Listenkarten mit farbigem Streifen
         TEXT = t.text;
         MUTED = t.dim;
         radius = t.radius;
@@ -83,7 +94,7 @@ final class Ui {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(dp(c, radius));
-        g.setStroke(dp(c, 1), color == SURFACE || color == SURFACE_PRESSED ? LINE : color);
+        if (frame) g.setStroke(dp(c, 1), LINE);
         return g;
     }
 
@@ -132,8 +143,90 @@ final class Ui {
         Context c = b.getContext();
         if (b.getTag() != null && b.getTag().equals(accent)) return;
         b.setTag(accent);
-        b.setBackground(accent ? box(c, ACCENT, ACCENT_PRESSED) : box(c, SURFACE, SURFACE_PRESSED));
-        b.setTextColor(accent ? ON_ACCENT : TEXT);
+        int back = accent ? fill : btn, front = accent ? onFill : onBtn;
+        b.setBackground(box(c, back, mix(back, front)));
+        b.setTextColor(front);
+    }
+
+    /** Auswahlknopf: gewählt mit einem Hauch Akzent, sonst nur ein Rahmen */
+    static void chip(Button b, boolean on) {
+        Context c = b.getContext();
+        String tag = on ? "chip an" : "chip aus";
+        if (tag.equals(b.getTag())) return;
+        b.setTag(tag);
+        GradientDrawable g = round(c, on ? mix(BG, ACCENT) : BG);
+        g.setStroke(dp(c, 1), on ? ACCENT : LINE);
+        b.setBackground(g);
+        b.setTextColor(on ? TEXT : MUTED);
+        b.setSelected(on);
+    }
+
+    static Button chip(Context c, String s, boolean on, View.OnClickListener l) {
+        Button b = button(c, s, false, l);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setMinimumHeight(dp(c, 48));
+        b.setSingleLine(true);
+        chip(b, on);
+        return b;
+    }
+
+    static Drawable icon(Context c, int res, int color) {
+        Drawable d = c.getDrawable(res).mutate();
+        d.setTint(color);
+        return d;
+    }
+
+    /** Symbol ohne Hintergrund, für die Kopfzeile */
+    static ImageButton iconButton(Context c, int res, String label, int color, View.OnClickListener l) {
+        ImageButton b = new ImageButton(c);
+        b.setImageDrawable(icon(c, res, color));
+        b.setContentDescription(label);
+        TypedValue v = new TypedValue();
+        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, v, true);
+        b.setBackgroundResource(v.resourceId);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    /** Runder Knopf mit Symbol */
+    static ImageButton roundButton(Context c, int res, String label, boolean accent, View.OnClickListener l) {
+        int back = accent ? fill : btn, front = accent ? onFill : onBtn;
+        ImageButton b = iconButton(c, res, label, front, l);
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_pressed}, oval(mix(back, front)));
+        s.addState(new int[]{android.R.attr.state_focused}, oval(mix(back, front)));
+        s.addState(new int[]{}, oval(back));
+        b.setBackground(s);
+        return b;
+    }
+
+    /** Abspielen oder Pause */
+    static void playing(ImageButton b, boolean on) {
+        b.setImageDrawable(icon(b.getContext(), on ? R.drawable.ic_pause : R.drawable.ic_play, onFill));
+        b.setContentDescription(on ? "Pause" : "Abspielen");
+    }
+
+    private static GradientDrawable oval(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        return g;
+    }
+
+    /** Hintergrund einer Listenzeile, null = keine Karte */
+    static Drawable rowCard(Context c) {
+        if (plain) return null;
+        if (!stripe) return round(c, SURFACE);
+        LayerDrawable d = new LayerDrawable(new Drawable[]{round(c, ACCENT), round(c, SURFACE)});
+        d.setLayerInset(1, dp(c, 4), 0, 0, 0);
+        return d;
+    }
+
+    /** Überschrift eines Abschnitts */
+    static TextView section(Context c, String s) {
+        TextView t = heading(text(c, s, 15, ACCENT));
+        t.setPadding(0, dp(c, 8), 0, 0);
+        return t;
     }
 
     static EditText edit(Context c, String hint) {
@@ -169,8 +262,9 @@ final class Ui {
 
     static ListView list(Context c) {
         ListView l = new ListView(c);
-        l.setDivider(new ColorDrawable(LINE));
-        l.setDividerHeight(1);
+        l.setDivider(new ColorDrawable(plain ? LINE : Color.TRANSPARENT));
+        l.setDividerHeight(plain ? 1 : dp(c, 8));
+        l.setDrawSelectorOnTop(true);
         l.setCacheColorHint(0);
         l.setFastScrollEnabled(true);
         return l;

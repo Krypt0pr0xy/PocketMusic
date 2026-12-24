@@ -97,13 +97,13 @@ class App(Gtk.Application):
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", self.dark())
         c = self.css()
         self.provider.load_from_data(
-            f"window, headerbar {{ background: {c['--bg']}; color: {c['--text']}; }}"
-            f"headerbar {{ border-color: {c['--line']}; box-shadow: none; }}"
-            f"headerbar .title, label {{ color: {c['--text']}; }}"
-            f"button {{ background: {c['--card']}; color: {c['--text']}; border: 1px solid {c['--line']};"
+            f"window {{ background: {c['--bg']}; color: {c['--text']}; }}"
+            f"headerbar {{ background: {c['--header']}; border-color: {c['--line']}; box-shadow: none; }}"
+            f"label {{ color: {c['--text']}; }} headerbar .title {{ color: {c['--onheader']}; }}"
+            f"button {{ background: {c['--btn']}; color: {c['--onbtn']}; border: 1px solid {c['--line']};"
             f" border-radius: {c['--r']}; box-shadow: none; text-shadow: none; }}"
             f"button:hover {{ border-color: {c['--accent']}; }}"
-            f"button:checked, button.accent {{ background: {c['--accent']}; }}"
+            f"button:checked, button.accent {{ background: {c['--fill']}; }} button label {{ color: {c['--onbtn']}; }}"
             f"button:checked label, button.accent label {{ color: {c['--on']}; }}"
             f"entry {{ background: {c['--card']}; color: {c['--text']}; border-color: {c['--line']}; border-radius: {c['--r']}; }}".encode())
 

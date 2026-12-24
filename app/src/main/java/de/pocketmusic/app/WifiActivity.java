@@ -33,7 +33,7 @@ public final class WifiActivity extends BaseActivity {
         String path = Library.get().root().getPath();
         add(Ui.text(this, "Speicher: " + (Library.get().removable() ? "microSD" : "intern") + ", "
                 + Ui.size(Library.get().free()) + " frei\n" + path
-                + (path.contains("/Android/data/") ? "\n\nAchtung: Beim Deinstallieren der App löscht Android diesen Ordner. Updates sind unproblematisch." : ""),
+                + (path.contains("/Android/data/") ? "\n\nAchtung: Beim Deinstallieren der App löscht Android diesen Ordner, außer du wählst dabei „App-Daten behalten“ (ab Android 10). Updates sind unproblematisch." : ""),
                 14, Ui.MUTED));
     }
 

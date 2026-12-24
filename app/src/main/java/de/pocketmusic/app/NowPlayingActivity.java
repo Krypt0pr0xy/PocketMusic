@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -18,7 +19,8 @@ public final class NowPlayingActivity extends BaseActivity {
     private ImageView cover;
     private TextView title, artist, pos, dur;
     private SeekBar seek;
-    private Button toggle, shuffle, repeat, favorite;
+    private ImageButton toggle;
+    private Button shuffle, repeat, favorite;
     private boolean dragging;
     private Track coverOf;
     private final Runnable tick = new Runnable() {
@@ -32,10 +34,11 @@ public final class NowPlayingActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        screen(null);
+        screen("Läuft gerade");
         cover = new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
         cover.setImageDrawable(note());
+        cover.setBackground(Ui.round(this, Ui.SURFACE));
         fill(cover);
         title = Ui.heading(Ui.text(this, "", 22, Ui.TEXT));
         title.setMaxLines(2);
@@ -53,16 +56,22 @@ public final class NowPlayingActivity extends BaseActivity {
         dur.setGravity(Gravity.RIGHT);
         add(Ui.row(this, pos, dur));
         Player p = Player.get();
-        toggle = Ui.button(this, "Pause", true, v -> p.toggle());
-        add(Ui.row(this, Ui.button(this, "Zurück", false, v -> p.prev()), toggle,
-                Ui.button(this, "Weiter", false, v -> p.next())));
-        shuffle = Ui.button(this, "Zufall", false, v -> p.toggleShuffle());
-        repeat = Ui.button(this, "Wiederholen", false, v -> p.toggleRepeat());
-        favorite = Ui.button(this, "Favorit", false, v -> {
+        toggle = Ui.roundButton(this, R.drawable.ic_play, "Abspielen", true, v -> p.toggle());
+        LinearLayout keys = new LinearLayout(this);
+        keys.setGravity(Gravity.CENTER);
+        int small = Ui.dp(this, 56), big = Ui.dp(this, 72);
+        keys.addView(Ui.roundButton(this, R.drawable.ic_prev, "Zurück", false, v -> p.prev()), small, small);
+        LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(big, big);
+        mid.leftMargin = mid.rightMargin = Ui.dp(this, 24);
+        keys.addView(toggle, mid);
+        keys.addView(Ui.roundButton(this, R.drawable.ic_next, "Weiter", false, v -> p.next()), small, small);
+        add(keys);
+        shuffle = Ui.chip(this, "Zufall", false, v -> p.toggleShuffle());
+        repeat = Ui.chip(this, "Wiederholen", false, v -> p.toggleRepeat());
+        favorite = Ui.chip(this, "Favorit", false, v -> {
             if (p.current() != null) Playlists.get().toggleFavorite(p.current().rel);
             onPlayerChanged();
         });
-        for (Button x : new Button[]{shuffle, repeat, favorite}) x.setTextSize(14);
         root.addView(Ui.row(this, shuffle, repeat, favorite));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int v, boolean user) { if (user) pos.setText(Ui.time(v)); }
@@ -103,19 +112,15 @@ public final class NowPlayingActivity extends BaseActivity {
         Track t = p.current();
         title.setText(t == null ? "Nichts ausgewählt" : t.display());
         artist.setText(t == null ? "" : t.artist);
-        toggle.setText(p.isPlaying() ? "Pause" : "Abspielen");
-        Ui.style(shuffle, p.shuffle());
-        Ui.style(repeat, p.repeat());
-        Ui.style(favorite, t != null && Playlists.get().isFavorite(t.rel));
+        Ui.playing(toggle, p.isPlaying());
+        Ui.chip(shuffle, p.shuffle());
+        Ui.chip(repeat, p.repeat());
+        Ui.chip(favorite, t != null && Playlists.get().isFavorite(t.rel));
         updatePosition();
         if (t == null ? coverOf != null : !t.equals(coverOf)) loadCover(t);
     }
 
-    private Drawable note() {
-        Drawable d = getDrawable(R.drawable.ic_note).mutate();
-        d.setTint(Ui.SURFACE_PRESSED);
-        return d;
-    }
+    private Drawable note() { return Ui.icon(this, R.drawable.ic_note, Ui.SURFACE_PRESSED); }
 
     private void loadCover(final Track t) {
         coverOf = t;

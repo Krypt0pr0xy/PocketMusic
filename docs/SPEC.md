@@ -19,7 +19,7 @@ Mindestversion der App ist API 21 (Android 5.0).
 
 ## 3. Bildschirme
 
-Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton, Magazin, Terminal), jeweils hell und dunkel, siehe `Theme.java`. Voreinstellung ist Standard dunkel. Die Web-Oberfläche übernimmt die Farben des Handys, die Videosteuerung ist immer dunkel. Tippflächen mindestens 48 dp. Sprache Deutsch.
+Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton, Magazin, Terminal), jeweils hell und dunkel, siehe `Theme.java`. Farben wie in PocketSpectra, Aufbau wie in den anderen Apps: Kopfzeile (Kontrast: farbig), Listen als Karten (Kontrast mit Streifen, Terminal mit Rahmen, Feuilleton nur mit Linien), Auswahlknöpfe getönt. Voreinstellung ist Standard dunkel. Die Web-Oberfläche übernimmt die Farben des Handys, die Videosteuerung ist immer dunkel. Tippflächen mindestens 48 dp. Sprache Deutsch.
 
 1. **Startseite:** große Tasten für Musik, Videos und Playlists mit Anzahl. Unten der laufende Titel mit Pause-Taste. Zugang zu „WLAN-Zugriff“.
 2. **Musikliste:** Titel, Interpret, Suche. Antippen startet die Liste ab diesem Titel.
@@ -146,12 +146,12 @@ Liegt in `app/src/main/assets/web/index.html`: eine Datei ohne externe Abhängig
 | JDK | 17 oder 21 |
 | Android Gradle Plugin | 8.6.1 mit Gradle 8.9, über den Gradle Wrapper festgelegt |
 | `compileSdk` | 35 |
-| `minSdk` / `targetSdk` | 21 / 22 |
+| `minSdk` / `targetSdk` | 21 / 34 |
 | Paketname | `de.pocketmusic.app` |
 
 - Keine AndroidX-Bibliotheken: Nur das Android-Framework verwenden.
 - APIs oberhalb von API 21 nur hinter einer Versionsprüfung nutzen. Lint-Regel `NewApi` als Fehler behandeln.
-- `targetSdk` 22 ist Absicht: Berechtigungen gelten ab der Installation, und die App kommt nicht in den Play Store. Ab Android 14 lässt sie sich deshalb nicht installieren. Dafür die Lint-Regel `ExpiredTargetSdkVersion` abschalten.
+- `targetSdk` 34, damit sich die App auch auf aktuellen Handys installieren lässt (Play Protect blockiert alte Werte). Ab Android 10 liegen die Dateien immer im Ordner der App.
 - Die APK trägt v1- und v2-Signatur.
 - Signaturschlüssel und Passwörter nie ins Repo legen.
 - Benötigte SDK-Pakete: `platforms;android-35`, `build-tools;35.0.0`, `platform-tools`. Die Android-SDK-Lizenz muss auf dem Server akzeptiert werden.

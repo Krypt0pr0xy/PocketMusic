@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.SystemClock;
 
 import org.json.JSONObject;
@@ -79,8 +80,9 @@ final class Updater {
         d.show();
         new Thread(() -> {
             String error = null;
-            // Der Android-Installer muss die Datei lesen können
-            final File apk = new File(a.getExternalCacheDir(), "PocketMusic.apk");
+            // Vor Android 7 kann der Installer nur gewöhnliche Dateien lesen
+            final boolean old = Build.VERSION.SDK_INT < 24;
+            final File apk = old ? new File(a.getExternalCacheDir(), "PocketMusic.apk") : UpdateProvider.file(a);
             FileOutputStream out = null;
             try {
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
@@ -99,8 +101,8 @@ final class Updater {
                 if (!a.isDestroyed()) d.dismiss();
                 if (message != null) Ui.toast(a, message);
                 else a.startActivity(new Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(Uri.fromFile(apk), "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                        .setDataAndType(old ? Uri.fromFile(apk) : UpdateProvider.URI, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION));
             });
         }, "update").start();
     }

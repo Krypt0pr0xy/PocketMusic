@@ -98,14 +98,19 @@ final class Library {
         app.registerReceiver(new BroadcastReceiver() {
             @Override
             public void onReceive(Context x, Intent i) {
-                File old = root;
-                chooseRoot(app);
-                if (root.equals(old)) return;
-                deleteParts(root, 0);
-                scan();
-                Player.get().storageChanged();
+                reload(app);
             }
         }, f);
+    }
+
+    /** Speicherort neu wählen: microSD eingebunden oder entfernt, Berechtigung erteilt. */
+    void reload(Context c) {
+        File old = root;
+        chooseRoot(c);
+        if (root.equals(old)) return;
+        deleteParts(root, 0);
+        scan();
+        Player.get().storageChanged();
     }
 
     /** Auf der microSD darf eine App ab Android 4.4 nur in ihren eigenen Ordner schreiben. */

@@ -1,6 +1,7 @@
 package de.pocketmusic.app;
 
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
@@ -8,13 +9,17 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ServiceInfo;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 
 /** Hält Wiedergabe und Webserver im Vordergrund und zeigt die Benachrichtigung. */
-@SuppressWarnings("deprecation") // Benachrichtigungskanäle gibt es erst ab API 26
+@SuppressWarnings("deprecation")
 public final class PlayerService extends Service {
     private static final int ID = 1;
+    private static final String CHANNEL = "player";
     private static PlayerService running;
 
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
@@ -25,24 +30,38 @@ public final class PlayerService extends Service {
     };
 
     private static boolean needed() {
-        return Player.get().isPlaying() || Player.get().video() != null || WebServer.get().isRunning()
+        return Player.get().isPlaying() || Player.get().interrupted() || Player.get().video() != null || WebServer.get().isRunning()
                 || Downloader.get().current() != null;
     }
 
     static void sync(Context c) {
         if (running != null) running.refresh();
-        else if (needed()) c.startService(new Intent(c, PlayerService.class));
+        else if (needed()) {
+            Intent i = new Intent(c, PlayerService.class);
+            try {
+                if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+                else c.startService(i);
+            } catch (IllegalStateException e) { // aus dem Hintergrund nicht erlaubt; beim nächsten Öffnen klappt es
+                Log.w("PocketMusic", "Dienst nicht gestartet", e);
+            }
+        }
     }
 
     @Override
     public void onCreate() {
         super.onCreate();
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel c = new NotificationChannel(CHANNEL, "Wiedergabe und WLAN-Zugriff", NotificationManager.IMPORTANCE_LOW);
+            c.setShowBadge(false);
+            getSystemService(NotificationManager.class).createNotificationChannel(c);
+        }
         running = this;
         registerReceiver(noisy, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
     }
 
     @Override
     public int onStartCommand(Intent i, int flags, int startId) {
+        foreground(); // nach startForegroundService in jedem Fall Pflicht
         String a = i == null ? null : i.getAction();
         if ("prev".equals(a)) Player.get().prev();
         else if ("toggle".equals(a)) Player.get().toggle();
@@ -65,7 +84,7 @@ public final class PlayerService extends Service {
         if (running != this) return;
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (needed()) {
-            startForeground(ID, build(true));
+            foreground();
             return;
         }
         // pausiert: Benachrichtigung bleibt, lässt sich aber wegwischen
@@ -79,6 +98,26 @@ public final class PlayerService extends Service {
         }
     }
 
+    private void foreground() {
+        try {
+            if (Build.VERSION.SDK_INT < 29) {
+                startForeground(ID, build(true));
+                return;
+            }
+            Player p = Player.get();
+            int type = 0;
+            if (p.isPlaying() || p.interrupted() || p.video() != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            if (WebServer.get().isRunning()) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
+            if (Downloader.get().current() != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+            startForeground(ID, build(true), type == 0 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : type);
+        } catch (IllegalStateException e) { // ab Android 12 aus dem Hintergrund nicht immer erlaubt
+            Log.w("PocketMusic", "Kein Vordergrunddienst", e);
+        }
+    }
+
+    /** Ab Android 6 verlangt, Voraussetzung ab Android 12 */
+    private static int immutable(int flags) { return Build.VERSION.SDK_INT >= 23 ? flags | PendingIntent.FLAG_IMMUTABLE : flags; }
+
     private Notification build(boolean ongoing) {
         Player p = Player.get();
         Library.Track t = p.video() != null ? p.video().videoTrack() : p.current();
@@ -91,7 +130,8 @@ public final class PlayerService extends Service {
         Downloader.Item d = Downloader.get().current();
         if (d != null) text = "Lädt: " + d.name;
         Class<?> target = t == null ? (d != null ? DownloadActivity.class : WifiActivity.class) : t.video ? VideoActivity.class : NowPlayingActivity.class;
-        Notification.Builder b = new Notification.Builder(this)
+        Notification.Builder b = (Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this))
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(t == null ? "PocketMusic" : t.display())
                 .setContentText(text)
@@ -99,7 +139,7 @@ public final class PlayerService extends Service {
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setOngoing(ongoing)
                 .setContentIntent(PendingIntent.getActivity(this, 0,
-                        new Intent(this, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT));
+                        new Intent(this, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), immutable(PendingIntent.FLAG_UPDATE_CURRENT)));
         if (t != null) {
             b.setStyle(new Notification.MediaStyle().setMediaSession(p.token()).setShowActionsInCompactView(0, 1, 2));
             b.addAction(R.drawable.ic_prev, "Zurück", action("prev"));
@@ -110,6 +150,6 @@ public final class PlayerService extends Service {
     }
 
     private PendingIntent action(String a) {
-        return PendingIntent.getService(this, 0, new Intent(this, PlayerService.class).setAction(a), 0);
+        return PendingIntent.getService(this, 0, new Intent(this, PlayerService.class).setAction(a), immutable(0));
     }
 }

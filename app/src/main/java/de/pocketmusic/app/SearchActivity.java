@@ -34,10 +34,10 @@ public final class SearchActivity extends BaseActivity {
             search();
             return true;
         });
-        music = Ui.button(this, "Musik", true, v -> type(false));
-        videos = Ui.button(this, "Videos", false, v -> type(true));
+        music = Ui.chip(this, "Musik", true, v -> type(false));
+        videos = Ui.chip(this, "Videos", false, v -> type(true));
         add(Ui.row(this, music, videos));
-        add(Ui.button(this, "Suchen", false, v -> search()));
+        add(Ui.button(this, "Suchen", true, v -> search()));
         info = add(Ui.text(this, "Durchsucht das Internet Archive nach Werken mit freier Lizenz. Bekannte Chart-Musik ist dort nicht dabei.", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
         adapter = new RowAdapter<Hit>(this, false) {
@@ -56,8 +56,8 @@ public final class SearchActivity extends BaseActivity {
 
     private void type(boolean v) {
         video = v;
-        Ui.style(music, !v);
-        Ui.style(videos, v);
+        Ui.chip(music, !v);
+        Ui.chip(videos, v);
         if (field.getText().toString().trim().length() > 0) search();
     }
 

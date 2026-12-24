@@ -78,6 +78,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     Track current() { return index >= 0 && index < order.size() ? order.get(index) : null; }
     boolean isPlaying() { return playing; }
+    /** Kurz unterbrochen, z. B. durch einen Anruf; danach geht es von selbst weiter */
+    boolean interrupted() { return resumeOnGain; }
     boolean shuffle() { return shuffle; }
     boolean repeat() { return repeat; }
     int volume() { return am.getStreamVolume(AudioManager.STREAM_MUSIC); }
@@ -396,6 +398,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 boolean resume = playing;
                 pauseAny();
                 resumeOnGain = resume;
+                changed();
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                 if (mp != null) mp.setVolume(0.2f, 0.2f);
@@ -403,8 +406,10 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
             case AudioManager.AUDIOFOCUS_GAIN:
                 hasFocus = true;
                 if (mp != null) mp.setVolume(1, 1);
-                if (resumeOnGain && video == null) play();
+                boolean go = resumeOnGain && video == null;
                 resumeOnGain = false;
+                if (go) play();
+                changed();
                 break;
             default:
         }

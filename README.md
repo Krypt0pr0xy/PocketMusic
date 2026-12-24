@@ -2,7 +2,7 @@
 
 Macht aus einem Samsung Galaxy S3 (GT-I9300, LineageOS mit Android 7.1.2) einen MP3- und Video-Player, der sich im WLAN über den Browser steuern und befüllen lässt.
 
-**Download:** https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.apk (Android 5 bis 13)
+**Download:** https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.apk (ab Android 5)
 
 **PC (Linux):** Player für die eigene Musik- und Videosammlung, der sich auch mit dem Handy verbindet.
 

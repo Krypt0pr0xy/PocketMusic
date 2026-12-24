@@ -180,7 +180,7 @@ class ApiTest(Base):
         self.assertIsNone(kind(".mp3"))
         t = resources.themes()
         self.assertEqual(["Standard", "Kontrast", "Feuilleton", "Magazin", "Terminal"], list(t))
-        self.assertEqual(("#000000", "#ef6461"), (t["Standard"]["dark"]["--bg"], t["Standard"]["dark"]["--bad"]))
+        self.assertEqual(("#0e1116", "#ef6461"), (t["Standard"]["dark"]["--bg"], t["Standard"]["dark"]["--bad"]))
 
 
 @unittest.skipUnless(shutil.which("mpv") and shutil.which("ffmpeg"), "mpv oder ffmpeg fehlt")
