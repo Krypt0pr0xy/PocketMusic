@@ -1,10 +1,12 @@
 package de.pocketmusic.app;
 
 import android.Manifest;
+import android.app.SearchManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.ImageButton;
@@ -17,7 +19,8 @@ public final class MainActivity extends BaseActivity {
     private static boolean asked;
     private Button wifi;
     private ImageButton toggle;
-    private TextView music, videos, playlists, title;
+    private LinearLayout tiles;
+    private TextView music, videos, playlists, radio, podcasts, title;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -28,9 +31,12 @@ public final class MainActivity extends BaseActivity {
         music = tile("Musik", R.drawable.ic_note, MusicActivity.class);
         videos = tile("Videos", R.drawable.ic_video, VideosActivity.class);
         playlists = tile("Playlists", R.drawable.ic_playlist, PlaylistsActivity.class);
+        radio = tile("Radio", R.drawable.ic_radio, RadioActivity.class);
+        podcasts = tile("Podcasts", R.drawable.ic_podcast, PodcastsActivity.class);
+        tile("Freie Musik", R.drawable.ic_search, SearchActivity.class).setText("Suchen und laden");
         wifi = add(Ui.button(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class)));
-        add(Ui.row(this, Ui.button(this, "Freie Musik", false, v -> open(SearchActivity.class)),
-                Ui.button(this, "Link laden", false, v -> open(DownloadActivity.class))));
+        add(Ui.row(this, Ui.button(this, "Link laden", false, v -> open(DownloadActivity.class)),
+                Ui.button(this, "Importieren", false, v -> open(ImportActivity.class))));
 
         LinearLayout mini = new LinearLayout(this);
         mini.setGravity(Gravity.CENTER_VERTICAL);
@@ -43,12 +49,26 @@ public final class MainActivity extends BaseActivity {
         mini.setOnClickListener(v -> open(NowPlayingActivity.class));
         root.addView(mini, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
         askPermissions();
+        if (b == null) voice(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        voice(i);
+    }
+
+    /** „Spiele … mit PocketMusic“ */
+    private void voice(Intent i) {
+        if (!MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(i.getAction())) return;
+        Lists.playSearch(this, i.getStringExtra(SearchManager.QUERY));
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         Updater.autoCheck(this);
+        Podcasts.get().autoCheck();
     }
 
     /** Bis Android 9 für den Ordner „PocketMusic“, ab Android 13 für die Benachrichtigung mit den Tasten. */
@@ -69,24 +89,23 @@ public final class MainActivity extends BaseActivity {
 
     @Override protected boolean back() { return false; }
 
-    /** Karte mit Symbol, Name und Anzahl; gibt das Feld für die Anzahl zurück. */
+    /** Karte mit Symbol, Name und Anzahl, zwei nebeneinander; gibt das Feld für die Anzahl zurück. */
     private TextView tile(String name, int icon, final Class<?> c) {
-        LinearLayout card = new LinearLayout(this);
+        LinearLayout card = Ui.column(this);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(Ui.box(this, Ui.SURFACE, Ui.SURFACE_PRESSED));
-        card.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 16), 0);
+        card.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 8), 0);
         card.setOnClickListener(v -> open(c));
         ImageView i = new ImageView(this);
         i.setImageDrawable(Ui.icon(this, icon, Ui.ACCENT));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36));
-        p.rightMargin = Ui.dp(this, 20);
-        card.addView(i, p);
-        LinearLayout col = Ui.column(this);
-        col.addView(Ui.heading(Ui.text(this, name, 20, Ui.TEXT)));
-        TextView count = Ui.text(this, "", 14, Ui.MUTED);
-        col.addView(count);
-        card.addView(col);
-        fill(card);
+        card.addView(i, Ui.dp(this, 28), Ui.dp(this, 28));
+        card.addView(Ui.oneLine(Ui.heading(Ui.text(this, name, 17, Ui.TEXT))));
+        TextView count = Ui.oneLine(Ui.text(this, "", 13, Ui.MUTED));
+        card.addView(count);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.MATCH, 1);
+        if (tiles == null || tiles.getChildCount() == 2) tiles = fill(new LinearLayout(this));
+        else p.leftMargin = Ui.dp(this, 12);
+        tiles.addView(card, p);
         return count;
     }
 
@@ -94,7 +113,9 @@ public final class MainActivity extends BaseActivity {
 
     @Override
     public void onLibraryChanged() {
-        label(music, Library.get().count(false), "Titel", "Titel");
+        label(radio, Radio.get().stations().size(), "Sender", "Sender");
+        label(podcasts, Podcasts.get().all().size(), "Abo", "Abos");
+        label(music, Library.get().songs().size(), "Titel", "Titel");
         label(videos, Library.get().count(true), "Video", "Videos");
         label(playlists, Playlists.get().all().size(), "Playlist", "Playlists");
         onPlayerChanged();

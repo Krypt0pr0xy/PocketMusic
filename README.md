@@ -16,6 +16,10 @@ Macht aus einem Samsung Galaxy S3 (GT-I9300, LineageOS mit Android 7.1.2) einen 
 3. Musik und Videos hochladen, abspielen und steuern.
 4. Unter „Freie Musik“ im Internet Archive suchen und direkt laden oder unter „Link laden“ einen Link einfügen.
 
+**Android Auto:** In der Android-Auto-App ganz unten mehrmals auf die Version tippen, dann im Menü oben rechts „Entwicklereinstellungen“ öffnen und „Unbekannte Quellen“ einschalten. Danach erscheint PocketMusic im Auto.
+
+Playlists im Browser, Radio, Podcasts, Import, Songtexte, Equalizer, Einschlaf-Timer und Widget gibt es in der Android-App, nicht in der Linux-Version.
+
 Liegt der Ordner auf der microSD, löscht Android ihn beim Deinstallieren der App. Updates behalten alle Dateien.
 
 ## Bauen

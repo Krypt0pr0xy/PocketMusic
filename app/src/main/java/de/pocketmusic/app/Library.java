@@ -48,8 +48,11 @@ final class Library {
         final File file;
         final boolean video;
         final long size, modified;
-        volatile String title = "", artist = "";
-        volatile int dur;
+        /** Adresse bei Radio und Podcasts, sonst null. live = Sender ohne Anfang und Ende */
+        final String url;
+        final boolean live;
+        volatile String title = "", artist = "", album = "";
+        volatile int dur, no;
         volatile boolean meta;
 
         Track(String rel, File file, boolean video) {
@@ -60,6 +63,22 @@ final class Library {
             size = file.length();
             modified = file.lastModified();
             id = hash(rel);
+            url = null;
+            live = false;
+        }
+
+        /** Wird direkt aus dem Internet abgespielt */
+        Track(String url, String title, String artist, int dur, boolean live) {
+            rel = this.url = url;
+            this.live = live;
+            this.title = name = title;
+            this.artist = artist;
+            this.dur = dur;
+            file = null;
+            video = false;
+            size = modified = 0;
+            meta = true;
+            id = hash(url);
         }
 
         String display() {
@@ -76,7 +95,7 @@ final class Library {
     private File cacheFile;
     private volatile boolean removable;
     private Map<String, Track> byId = new HashMap<>();
-    /** rel -> {modified, size, title, artist, dur} */
+    /** rel -> {modified, size, title, artist, dur, album, no} */
     private final Map<String, String[]> metaCache = new HashMap<>();
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final ExecutorService metaWorker = Executors.newSingleThreadExecutor();
@@ -193,14 +212,40 @@ final class Library {
             if (old != null && old.size == t.size && old.modified == t.modified) t = old;
             String[] m = metaCache.get(r);
             if (!t.meta && m != null && m[0].equals(String.valueOf(t.modified)) && m[1].equals(String.valueOf(t.size))) {
-                t.title = m[2];
-                t.artist = m[3];
-                t.dur = parse(m[4]);
-                t.meta = true;
+                fill(t, m);
             }
             out.put(t.id, t);
         }
     }
+
+    /** Zwischengespeicherte Angaben, darüber die eigenen Änderungen */
+    private static void fill(Track t, String[] m) {
+        String[] own = Edits.get(t.rel);
+        t.title = own == null ? m[2] : own[0];
+        t.artist = own == null ? m[3] : own[1];
+        t.album = own == null ? m[5] : own[2];
+        t.dur = parse(m[4]);
+        t.no = parse(m[6]);
+        t.meta = true;
+    }
+
+    /** Eigene Angaben; die Datei selbst bleibt unverändert. */
+    void edit(Track t, String title, String artist, String album) {
+        Edits.put(t.rel, clean(title), clean(artist), clean(album));
+        t.title = clean(title);
+        t.artist = clean(artist);
+        t.album = clean(album);
+        notifyChanged();
+    }
+
+    /** Musik ohne geladene Podcast-Folgen */
+    List<Track> songs() {
+        List<Track> l = list(false);
+        for (java.util.Iterator<Track> i = l.iterator(); i.hasNext(); ) if (isPodcast(i.next())) i.remove();
+        return l;
+    }
+
+    static boolean isPodcast(Track t) { return t.rel.startsWith("Music/" + Podcasts.DIR + "/"); }
 
     synchronized List<Track> list(boolean video) {
         List<Track> l = new ArrayList<>();
@@ -228,13 +273,53 @@ final class Library {
             return null;
         });
         boolean ok = t.file.delete() || !t.file.exists();
+        if (ok) for (String e : SIDE) if (side(t, e) != null) side(t, e).delete();
         scan();
         if (ok) Ui.onMain(() -> {
+            Edits.forget(t);
+            Stats.forget(t.rel);
             Playlists.get().forget(t.rel);
             VideoStore.forget(t.rel);
             return null;
         });
         return ok;
+    }
+
+    // ---- Songtexte und Untertitel liegen neben der Datei und heißen gleich
+
+    private static final List<String> SIDE = Arrays.asList("lrc", "srt", "vtt");
+
+    /** Songtext oder Untertitel? */
+    static boolean isSide(String name) { return SIDE.contains(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.US)); }
+
+    static File sideFile(Track t, String ext) {
+        String n = t.file.getName();
+        return new File(t.file.getParentFile(), n.substring(0, n.lastIndexOf('.')) + "." + ext);
+    }
+
+    /** null, wenn es keine gibt */
+    static File side(Track t, String ext) {
+        File f = t.file == null ? null : sideFile(t, ext);
+        return f != null && f.exists() ? f : null;
+    }
+
+    /** Speichert einen Songtext oder Untertitel bei der gleichnamigen Datei und ersetzt den alten. */
+    void storeSide(String name, InputStream in, long size, Progress progress) throws IOException {
+        if (size > 2 << 20) throw new StoreException("Die Textdatei ist zu groß.");
+        String ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.US), stem = name.substring(0, name.lastIndexOf('.'));
+        for (Track t : list(!ext.equals("lrc"))) {
+            if (!t.name.substring(0, t.name.lastIndexOf('.')).equalsIgnoreCase(stem)) continue;
+            File target = sideFile(t, ext), part = new File(target.getPath() + ".part");
+            try {
+                receive(in, part, size, progress);
+                target.delete();
+                if (!part.renameTo(target)) throw new StoreException("Die Datei ließ sich nicht speichern.");
+            } finally {
+                part.delete();
+            }
+            return;
+        }
+        throw new StoreException("Zuerst die passende Musik- oder Videodatei „" + stem + "“ hochladen.");
     }
 
     // ---- Neue Dateien
@@ -251,9 +336,15 @@ final class Library {
      * size = -1: unbekannt, bis zum Ende lesen. Danach muss scan() folgen.
      */
     File store(String name, InputStream in, long size, Progress progress) throws IOException {
+        return store("", name, in, size, progress);
+    }
+
+    /** sub = Unterordner, leer für keinen */
+    File store(String sub, String name, InputStream in, long size, Progress progress) throws IOException {
         if (size > free() - RESERVE) throw new StoreException("Der Speicher ist voll.");
         if (size > FAT32_MAX && removable) throw new StoreException("Dateien über 4 GB passen nicht auf die microSD-Karte.");
-        File base = root, dir = dir(videoType(name)), part;
+        File base = root, dir = sub.length() == 0 ? dir(videoType(name)) : new File(dir(videoType(name)), sub), part;
+        dir.mkdirs();
         synchronized (storeLock) {
             File target = unique(dir, name);
             if (!target.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator))
@@ -326,6 +417,9 @@ final class Library {
         return f;
     }
 
+    /** Oberflächen auffrischen, z. B. nach geänderten Playlists */
+    void touch() { notifyChanged(); }
+
     void addListener(Listener l) { listeners.add(l); }
     void removeListener(Listener l) { listeners.remove(l); }
 
@@ -346,12 +440,16 @@ final class Library {
         int n = 0;
         for (Track t : todo) {
             if (!t.file.exists()) continue;
+            String[] m = {"" + t.modified, "" + t.size, "", "", "0", "", "0"};
             MediaMetadataRetriever r = new MediaMetadataRetriever();
             try {
                 r.setDataSource(t.file.getAbsolutePath());
-                t.title = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE));
-                t.artist = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST));
-                t.dur = parse(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000;
+                m[2] = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE));
+                m[3] = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST));
+                m[4] = "" + parse(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) / 1000;
+                m[5] = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM));
+                String no = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER);
+                m[6] = "" + parse(no == null ? null : no.split("/")[0]);
             } catch (RuntimeException ignored) {
                 // unlesbare Datei: Dateiname genügt
             } finally {
@@ -360,9 +458,9 @@ final class Library {
                 } catch (Exception ignored) {
                 }
             }
-            t.meta = true;
+            fill(t, m);
             synchronized (this) {
-                metaCache.put(t.rel, new String[]{"" + t.modified, "" + t.size, t.title, t.artist, "" + t.dur});
+                metaCache.put(t.rel, m);
             }
             if (++n % 25 == 0) notifyChanged();
         }
@@ -372,11 +470,11 @@ final class Library {
         }
     }
 
-    private static String clean(String s) {
+    static String clean(String s) {
         return s == null ? "" : s.replaceAll("[\\p{Cntrl}]+", " ").trim();
     }
 
-    private static int parse(String s) {
+    static int parse(String s) {
         try {
             return s == null ? 0 : Integer.parseInt(s.trim());
         } catch (NumberFormatException e) {
@@ -390,7 +488,7 @@ final class Library {
             r = new BufferedReader(new InputStreamReader(new FileInputStream(cacheFile), UTF8));
             for (String line; (line = r.readLine()) != null; ) {
                 String[] f = line.split("\t", -1);
-                if (f.length == 6) metaCache.put(f[0], Arrays.copyOfRange(f, 1, 6));
+                if (f.length == 8) metaCache.put(f[0], Arrays.copyOfRange(f, 1, 8));
             }
         } catch (IOException ignored) {
             // noch kein Zwischenspeicher

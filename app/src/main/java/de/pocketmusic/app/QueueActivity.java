@@ -1,0 +1,50 @@
+package de.pocketmusic.app;
+
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import de.pocketmusic.app.Library.Track;
+
+/** Was als Nächstes kommt */
+public final class QueueActivity extends BaseActivity {
+    private RowAdapter<Track> adapter;
+    private ListView list;
+    private TextView info;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        screen("Warteschlange");
+        info = add(Ui.text(this, "", 14, Ui.MUTED));
+        list = fill(Ui.list(this));
+        adapter = RowAdapter.tracks(this);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p, v, i, id) -> Player.get().jump(i));
+        list.setOnItemLongClickListener((p, v, i, id) -> {
+            menu(adapter.items.get(i));
+            return true;
+        });
+        adapter.set(Player.get().queue());
+        list.setSelection(Math.max(0, Player.get().index() - 1));
+    }
+
+    private void menu(Track t) {
+        final Player p = Player.get();
+        new AlertDialog.Builder(this).setTitle(t.display())
+                .setItems(new String[]{"Als Nächstes spielen", "Nach oben", "Nach unten", "Entfernen"}, (d, i) -> {
+                    int at = p.queue().indexOf(t);
+                    if (i == 0) p.enqueue(java.util.Collections.singletonList(t), true);
+                    else if (i == 1) p.move(at, at - 1);
+                    else if (i == 2) p.move(at, at + 1);
+                    else p.removed(t);
+                }).show();
+    }
+
+    @Override
+    public void onPlayerChanged() {
+        adapter.set(Player.get().queue());
+        info.setText(adapter.items.isEmpty() ? "Die Warteschlange ist leer." : "Antippen spielt, lange drücken verschiebt oder entfernt.");
+    }
+}

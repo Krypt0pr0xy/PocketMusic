@@ -4,7 +4,7 @@
 
 Eine Android-App macht aus dem Galaxy S3 einen reinen Musik- und Videoplayer. Dateien kommen per WLAN über eine Web-Oberfläche auf das Gerät. Dieselbe Oberfläche steuert die Wiedergabe.
 
-**Nicht Teil von Version 1:** Streamingdienste, Cloud, Benutzerkonten, Zugriff aus dem Internet, Umwandeln von Videos, Bearbeiten von Playlists im Browser.
+**Nicht Teil von Version 1:** Streamingdienste, Cloud, Benutzerkonten, Zugriff aus dem Internet, Umwandeln von Videos.
 
 ## 2. Zielgerät
 
@@ -21,16 +21,24 @@ Mindestversion der App ist API 21 (Android 5.0).
 
 Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton, Magazin, Terminal), jeweils hell und dunkel, siehe `Theme.java`. Farben wie in PocketSpectra, Aufbau wie in den anderen Apps: Kopfzeile (Kontrast: farbig), Listen als Karten (Kontrast mit Streifen, Terminal mit Rahmen, Feuilleton nur mit Linien), Auswahlknöpfe getönt. Voreinstellung ist Standard dunkel. Die Web-Oberfläche übernimmt die Farben des Handys, die Videosteuerung ist immer dunkel. Tippflächen mindestens 48 dp. Sprache Deutsch.
 
-1. **Startseite:** große Tasten für Musik, Videos und Playlists mit Anzahl. Unten der laufende Titel mit Pause-Taste. Zugang zu „WLAN-Zugriff“.
-2. **Musikliste:** Titel, Interpret, Suche. Antippen startet die Liste ab diesem Titel.
-3. **Läuft gerade:** Cover, Titel, Interpret, Spulen, Zufall, Zurück, Pause, Weiter, Wiederholen, Favorit.
+1. **Startseite:** Karten für Musik, Videos, Playlists, Radio, Podcasts und freie Musik. Darunter „WLAN-Zugriff“, „Link laden“ und „Importieren“. Unten der laufende Titel mit Pause-Taste.
+2. **Musikliste:** nach Titel, Interpret, Album oder Ordner, mit Suche und Sortierung. Antippen startet die Liste ab diesem Titel. Langes Drücken wählt mehrere Titel aus (als Nächstes spielen, Warteschlange, Playlist, bearbeiten, löschen).
+3. **Läuft gerade:** Cover, Titel, Interpret, Spulen, Zufall, Zurück, Pause, Weiter, Wiederholen (alle, einen), Favorit. Dazu Warteschlange, Einschlaf-Timer, Geschwindigkeit (ab Android 6), Equalizer, Songtext, Bearbeiten.
 4. **Videoliste:** Vorschaubild, Name, Länge. Das zuletzt gesehene Video steht oben.
 5. **Video:** Querformat, 10 Sekunden vor und zurück, Tastensperre. Bedienelemente verschwinden nach 3 Sekunden, das Display bleibt an.
-6. **Playlists:** anlegen, umbenennen, löschen, Titel hinzufügen und entfernen. „Favoriten“ ist fest vorhanden.
+6. **Playlists:** anlegen, umbenennen, löschen, Titel hinzufügen und entfernen. „Favoriten“ ist fest vorhanden. Automatische Listen: neu, zuletzt gehört, meistgespielt.
 7. **WLAN-Zugriff:** Ein/Aus, Adresse, PIN, Taste „Neue PIN“.
 8. **Einstellungen:** Design, Helligkeit, automatische Update-Suche, Update-Suche von Hand, Android-Einstellungen.
 9. **Link laden:** Link einfügen oder aus dem Browser teilen, Liste mit Fortschritt. Geladen werden direkte Dateilinks, in Seiten eingebettete Dateien und die neueste Folge eines Podcast-Feeds. Portale mit eigenem Player (YouTube, Spotify) gehen nicht.
 10. **Freie Musik:** Suche im Internet Archive, nur Werke mit Creative-Commons-Lizenz oder gemeinfreie. Dateien einzeln oder zusammen laden.
+11. **Radio:** Sendersuche über radio-browser.info oder eigene Adresse, Sender merken.
+12. **Podcasts:** Suche über Apple Podcasts oder Feed-Adresse, abonnieren, Folgen direkt hören oder laden. Auf Wunsch lädt die App neue Folgen beim Öffnen selbst (nur WLAN, höchstens alle 6 Stunden, höchstens drei je Podcast). Geladene Folgen liegen in `Music/Podcasts` und zählen nicht zu „Alle Titel“.
+13. **Importieren:** kopiert Dateien oder ganze Ordner vom Handy über die Android-Dateiauswahl, ohne Berechtigung.
+14. **Songtext und Untertitel:** `.lrc` neben der Musikdatei, `.srt` oder `.vtt` neben dem Video, jeweils mit gleichem Namen. Songtexte holt die App auf Knopfdruck auch von lrclib.net.
+
+Dazu ein Widget für den Startbildschirm. Bearbeitete Angaben und Cover speichert die App bei sich, die Dateien bleiben unverändert.
+
+**Android Auto:** `CarService` liefert die Auswahl (Musik, Playlists, Radio, Podcasts), gesteuert wird über die `MediaSession`, auch per Sprache. Schlüssel der Listen: siehe `Lists.java`. Weil die App nicht aus dem Play Store kommt, muss in Android Auto unter den Entwicklereinstellungen „Unbekannte Quellen“ eingeschaltet sein.
 
 ## 4. Wiedergabe
 
@@ -40,7 +48,9 @@ Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton
 - Tasten von Headsets und Bluetooth-Geräten sowie der Sperrbildschirm steuern die Wiedergabe (`MediaSession`).
 - Die Position in Videos wird gespeichert. Ab 95 % gilt ein Video als gesehen und beginnt wieder von vorn.
 - Warteschlange, Titel und Position überstehen einen Neustart. Die App spielt nach dem Start nicht von selbst los.
-- Wiederholen gilt für die ganze Liste. Ohne Wiederholen stoppt die Wiedergabe am Listenende.
+- Der nächste Titel wird vorbereitet und startet ohne Pause, auf Wunsch mit Überblendung (3, 6 oder 10 Sekunden).
+- Bei Titeln ab 15 Minuten merkt sich die App die Stelle.
+- Ohne Wiederholen stoppt die Wiedergabe am Listenende.
 - Nicht abspielbare Dateien: Meldung zeigen und bei Musik zum nächsten Titel gehen. Nach einem erfolglosen Durchlauf der Liste stoppen.
 
 Empfohlene Formate: MP3, AAC/M4A, FLAC, OGG Vorbis; Video als MP4 mit H.264 und AAC, höchstens 720p. Andere Dateien darf man hochladen, die Wiedergabe ist nicht zugesichert.
@@ -81,6 +91,10 @@ Antworten sind JSON in UTF-8, außer bei `GET /`. Zeiten in Sekunden, Größen i
 | `GET /api/files` | Alle Dateien | 200 |
 | `PUT /api/upload?name=…` | Hochladen, Dateiinhalt als Body | 201, leeres Objekt `{}` |
 | `DELETE /api/files?id=…` | Datei löschen | 204 |
+| `GET /api/playlists` | Playlists und automatische Listen: `[{key,name,items:[{id,name,artist}],fixed,auto}]` | 200 |
+| `POST /api/playlist?cmd=…&name=…` | `create`, `delete`, `rename` (`to`), `add`, `remove`, `up`, `down` (`id`) | 204 |
+| `POST /api/ticket?id=…` | Link `{url}` zum Herunterladen, gilt einmal und eine Minute | 201 |
+| `GET /download/…` | Datei über diesen Link, ohne PIN | 200 |
 | `POST /api/download?url=…` | Link laden, Fortschritt steht unter `downloads` im Status | 201 |
 | `GET /api/search?q=…&type=audio` | Freie Musik (`audio`) oder Videos (`video`) im Internet Archive suchen: `[{id,title,creator,license}]` | 200 |
 | `GET /api/search/item?id=…` | Dateien eines Fundes: `[{title,url,size,dur}]`, laden über `/api/download` | 200 |
@@ -89,7 +103,7 @@ Antworten sind JSON in UTF-8, außer bei `GET /`. Zeiten in Sekunden, Größen i
 **Status**
 
 ```json
-{"title":"Titel 1","playing":true,"pos":96,"dur":240,"vol":8,"volMax":15,"shuffle":false,"repeat":false,"free":9400000000,"theme":{"--bg":"#000000"},"downloads":[{"id":1,"name":"Folge 1.mp3","state":"run","got":5,"size":10,"error":""}]}
+{"title":"Titel 1","playing":true,"pos":96,"dur":240,"vol":8,"volMax":15,"shuffle":false,"repeat":false,"repeatOne":false,"free":9400000000,"theme":{"--bg":"#000000"},"downloads":[{"id":1,"name":"Folge 1.mp3","state":"run","got":5,"size":10,"error":""}]}
 ```
 
 Ohne ausgewählten Titel ist `title` leer, `pos` und `dur` sind 0.

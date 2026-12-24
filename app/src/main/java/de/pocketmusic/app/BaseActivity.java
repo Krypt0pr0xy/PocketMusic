@@ -14,6 +14,8 @@ import android.widget.TextView;
 abstract class BaseActivity extends Activity implements Player.Listener, Library.Listener, WebServer.Listener {
     protected LinearLayout root, bar;
 
+    /** Zurück-Taste, solange etwas ausgewählt ist */
+    protected Runnable onBack;
     private Theme theme;
 
     @Override
@@ -59,6 +61,18 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
         root.setPadding(p, p * 3 / 4, p, p);
         page.addView(root, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
         setContentView(page);
+    }
+
+    /** Symbol rechts in der Kopfzeile */
+    protected void action(int icon, String label, View.OnClickListener l) {
+        int size = Ui.dp(this, 48);
+        bar.addView(Ui.iconButton(this, icon, label, Ui.ON_HEADER, l), size, size);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (onBack != null) onBack.run();
+        else super.onBackPressed();
     }
 
     protected boolean back() { return true; }

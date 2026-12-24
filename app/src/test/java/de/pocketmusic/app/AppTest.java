@@ -175,6 +175,23 @@ public class AppTest {
         shot(PlaylistActivity.class);
         shot(WifiActivity.class);
         shot(SettingsActivity.class);
+        Player.get().playList(Library.get().list(false), 0);
+        Player.get().setSleep(30);
+        shot(NowPlayingActivity.class);
+        for (Class<? extends Activity> c : Arrays.asList(QueueActivity.class, GroupActivity.class, EqualizerActivity.class, LyricsActivity.class,
+                ImportActivity.class, RadioActivity.class, PodcastsActivity.class)) shot(c);
+        Player.get().pause();
+        android.content.Intent e = new android.content.Intent().putExtra("id", Library.get().list(false).get(0).id);
+        save(Robolectric.buildActivity(EditActivity.class, e).setup().get());
+        Activity m = Robolectric.buildActivity(MusicActivity.class).setup().get();
+        android.widget.ListView list = find(m.getWindow().getDecorView());
+        for (int k = 0; k < 2; k++) list.getOnItemLongClickListener().onItemLongClick(list, null, k, k);
+        suffix = "-Auswahl";
+        idle();
+        save(m);
+        suffix = "";
+        m.onBackPressed();
+        assertFalse(m.isFinishing()); // beendet nur die Auswahl
         android.content.Intent i = VideoActivity.intent(RuntimeEnvironment.getApplication(), Library.get().list(true).get(0));
         RuntimeEnvironment.setQualifiers("w640dp-h360dp-land-xhdpi");
         save(Robolectric.buildActivity(VideoActivity.class, i).setup().get());
@@ -190,7 +207,7 @@ public class AppTest {
         Playlists.Playlist fav = Playlists.get().find(Playlists.FAVORITES);
         Playlists.get().add(fav, t.rel);
         Player.get().playList(l, 0);
-        Dialogs.delete(Robolectric.buildActivity(MusicActivity.class).setup().get(), t);
+        Dialogs.delete(Robolectric.buildActivity(MusicActivity.class).setup().get(), java.util.Collections.singletonList(t), () -> { });
         assertTrue(t.file.exists()); // erst nach der Rückfrage
         org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
         for (int i = 0; i < 200 && !Playlists.get().tracks(fav).isEmpty() | t.file.exists(); i++) {
@@ -201,6 +218,184 @@ public class AppTest {
         assertEquals(1, Library.get().count(false));
         assertEquals("Zwei.mp3", Player.get().current().name);
         assertTrue(Playlists.get().tracks(fav).isEmpty());
+    }
+
+    private static android.widget.ListView find(View v) {
+        if (v instanceof android.widget.ListView && v.getVisibility() == View.VISIBLE) return (android.widget.ListView) v;
+        if (!(v instanceof android.view.ViewGroup)) return null;
+        for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            android.widget.ListView l = find(((android.view.ViewGroup) v).getChildAt(i));
+            if (l != null) return l;
+        }
+        return null;
+    }
+
+    private static void idle() { Shadows.shadowOf(Looper.getMainLooper()).idle(); }
+
+    private void songs(String... names) throws Exception {
+        for (String n : names) assertEquals("201", call("PUT", "/api/upload?name=" + n + ".mp3", WebServer.get().pin(), new byte[1000])[0]);
+    }
+
+    private static String queue() {
+        StringBuilder b = new StringBuilder();
+        for (Library.Track t : Player.get().queue()) b.append(t.name.charAt(0));
+        return b.toString();
+    }
+
+    @Test
+    public void queueRepeatAndGapless() throws Exception {
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(20000, 0));
+        songs("A", "B", "C", "D");
+        Player p = Player.get();
+        java.util.List<Library.Track> l = Library.get().list(false);
+        p.playList(l, 0);
+        idle();
+        assertEquals("ABCD", queue());
+        p.enqueue(java.util.Collections.singletonList(l.get(3)), true);
+        assertEquals("ADBC", queue());
+        p.enqueue(Arrays.asList(l.get(0), l.get(3)), false);
+        assertEquals("ABCD", queue());
+        p.move(3, 1);
+        assertEquals("ADBC", queue());
+        idle();
+        // Zu Ende: der vorbereitete Titel übernimmt
+        for (int i = 0; i < 21; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+        assertEquals("D.mp3", p.current().name);
+        assertTrue(p.isPlaying());
+        assertEquals(1, Stats.count(l.get(0).rel));
+        p.setCrossfade(3);
+        for (int i = 0; i < 21; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+        assertEquals("B.mp3", p.current().name);
+        assertTrue(p.isPlaying());
+        p.setCrossfade(0);
+        p.toggleRepeat();
+        p.toggleRepeat();
+        assertEquals(Player.ONE, p.repeat());
+        for (int i = 0; i < 25; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+        assertEquals("B.mp3", p.current().name);
+        p.toggleRepeat();
+        p.setSleep(-1);
+        for (int i = 0; i < 25; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+        assertFalse(p.isPlaying());
+        assertEquals("C.mp3", p.current().name);
+        p.playAny();
+        p.setSleep(1);
+        assertEquals(1, p.sleepLeft());
+        p.toggleRepeat();
+        for (int i = 0; i < 61; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+        assertFalse(p.isPlaying());
+        assertEquals(0, p.sleepLeft());
+        assertEquals("auto:top", 4, Lists.tracks("auto:new").size());
+        assertFalse(Lists.tracks("auto:top").isEmpty());
+        p.toggleRepeat();
+        p.toggleRepeat();
+    }
+
+    @Test
+    public void groupsEditsAndCar() throws Exception {
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(20000, 0));
+        songs("Eins", "Zwei", "Drei");
+        Library lib = Library.get();
+        lib.store("Reise", "Vier.mp3", new java.io.ByteArrayInputStream(new byte[9]), 9, n -> { });
+        lib.store(Podcasts.DIR, "Folge.mp3", new java.io.ByteArrayInputStream(new byte[9]), 9, n -> { });
+        lib.scan();
+        assertEquals(4, lib.songs().size());
+        assertEquals(1, Lists.tracks("podcasts").size());
+        assertEquals(3, Lists.groups("folder").size());
+        assertEquals("Vier.mp3", Lists.tracks("folder:Reise").get(0).name);
+        Library.Track t = Lists.search("eins").get(0);
+        lib.edit(t, "Neuer Name", "Band", "Platte");
+        lib.scan();
+        assertEquals("Neuer Name", lib.byId(t.id).display());
+        assertEquals("artist:Band", Lists.groups("artist").get(0).getKey());
+        assertEquals("Unbekannter Interpret", Lists.title(Lists.groups("artist").get(1).getKey()));
+
+        // Android Auto: jeder Ordner lässt sich öffnen, jeder Titel abspielen
+        CarService car = Robolectric.buildService(CarService.class).create().get();
+        assertTrue(car.onGetRoot("de.pocketmusic.app", android.os.Process.myUid(), null) != null);
+        assertNull(car.onGetRoot("com.example.fremd", 12345, null));
+        assertEquals(4, CarService.children("root").size());
+        int playable = 0;
+        java.util.ArrayDeque<String> todo = new java.util.ArrayDeque<>(Arrays.asList("root"));
+        while (!todo.isEmpty()) {
+            for (android.media.browse.MediaBrowser.MediaItem i : CarService.children(todo.poll())) {
+                if (i.isBrowsable()) todo.add(i.getMediaId());
+                else playable++;
+            }
+        }
+        assertTrue(playable > 10);
+        Lists.play(Lists.id("artist:Band", t));
+        assertEquals(t, Player.get().current());
+        Lists.playSearch(RuntimeEnvironment.getApplication(), "vier");
+        assertEquals("Vier.mp3", Player.get().current().name);
+        Player.get().pause();
+        assertTrue(Widget.build(RuntimeEnvironment.getApplication()).apply(RuntimeEnvironment.getApplication(), null) != null);
+    }
+
+    @Test
+    public void webPlaylistsDownloadAndTexts() throws Exception {
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(20000, 0));
+        songs("Eins", "Zwei");
+        String a = Library.get().list(false).get(0).id, b = Library.get().list(false).get(1).id;
+        assertEquals("204", call("POST", "/api/playlist?cmd=create&name=Auto")[0]);
+        assertEquals("400", call("POST", "/api/playlist?cmd=create&name=auto")[0]);
+        assertEquals("204", call("POST", "/api/playlist?cmd=add&name=Auto&id=" + a)[0]);
+        assertEquals("204", call("POST", "/api/playlist?cmd=add&name=Auto&id=" + b)[0]);
+        assertEquals("204", call("POST", "/api/playlist?cmd=up&name=Auto&id=" + b)[0]);
+        assertEquals("204", call("POST", "/api/playlist?cmd=rename&name=Auto&to=Fahrt")[0]);
+        assertEquals("400", call("POST", "/api/playlist?cmd=delete&name=Favoriten")[0]);
+        JSONArray l = new JSONArray(call("GET", "/api/playlists")[1]);
+        JSONObject p = l.getJSONObject(l.length() - 4);
+        assertEquals("list:Fahrt", p.getString("key"));
+        assertEquals(b, p.getJSONArray("items").getJSONObject(0).getString("id"));
+        assertEquals("204", call("POST", "/api/control?cmd=list&value=list:Fahrt")[0]);
+        assertEquals(b, Player.get().current().id);
+        assertEquals("204", call("POST", "/api/playlist?cmd=delete&name=Fahrt")[0]);
+
+        String url = new JSONObject(call("POST", "/api/ticket?id=" + a)[1]).getString("url");
+        String[] d = call("GET", url, null, null);
+        assertEquals("200", d[0]);
+        assertEquals(1000, d[1].length());
+        assertEquals("404", call("GET", url, null, null)[0]); // gilt nur einmal
+
+        String pin = WebServer.get().pin();
+        assertEquals("507", call("PUT", "/api/upload?name=Drei.lrc", pin, new byte[5])[0]);
+        assertEquals("201", call("PUT", "/api/upload?name=Eins.lrc", pin, "[00:01.50]Hallo\n[00:03]Welt".getBytes("UTF-8"))[0]);
+        Library.Track t = Library.get().byId(a);
+        java.util.List<Cues.Cue> c = Cues.lrc(Json.text(new java.io.FileInputStream(Library.side(t, "lrc")), 1000));
+        assertEquals(1500, c.get(0).from);
+        assertEquals(1, Cues.at(c, 3000));
+        assertEquals("204", call("DELETE", "/api/files?id=" + a)[0]);
+        assertNull(Library.side(t, "lrc"));
+    }
+
+    @Test
+    public void feedsAndFormats() throws Exception {
+        String rss = "<?xml version='1.0'?><rss xmlns:itunes='x'><channel><title>Sendung</title><image><title>Bild</title></image>"
+                + "<item><title>Zwei &amp; mehr</title><itunes:duration>1:02:03</itunes:duration><enclosure url='https://x.y/2.mp3'/></item>"
+                + "<item><title>Ohne Ton</title></item><item><title>Eins</title><enclosure url='https://x.y/1.mp3'/></item></channel></rss>";
+        Podcasts.Feed f = Podcasts.parse(new java.io.ByteArrayInputStream(rss.getBytes("UTF-8")));
+        assertEquals("Sendung", f.title);
+        assertEquals(2, f.episodes.size());
+        assertEquals("Zwei & mehr", f.episodes.get(0).display());
+        assertEquals(3723, f.episodes.get(0).dur);
+        java.util.List<Cues.Cue> c = Cues.subtitles("WEBVTT\n\n1\n00:01.000 --> 00:02.500\n<i>Hallo</i>\nDu\n\n01:00:00,000 --> 01:00:01,000\r\nEnde\n");
+        assertEquals(2, c.size());
+        assertEquals("Hallo\nDu", Cues.subtitle(c, 1200));
+        assertEquals("", Cues.subtitle(c, 2600));
+        assertEquals(3600000, c.get(1).from);
+        Library.Track s = Radio.parse("[{\"name\":\"Sender\",\"url_resolved\":\"http://a.b/c\",\"country\":\"CH\",\"bitrate\":128}]").get(0);
+        Radio.get().add(s);
+        Radio.get().init(RuntimeEnvironment.getApplication());
+        assertEquals("Sender", Radio.get().find("http://a.b/c").display());
+        Player.get().playList(Radio.get().stations(), 0);
+        assertEquals(0, Player.get().dur());
+        Player.get().pause();
+        shot(RadioActivity.class);
+        if (System.getenv("LIVE") == null) return;
+        assertFalse(Radio.search("srf 3").isEmpty());
+        java.util.List<Podcasts.Podcast> pods = Podcasts.search("zeitsprung");
+        assertFalse(Podcasts.load(pods.get(0).url).episodes.isEmpty());
     }
 
     private JSONObject download(String url) throws Exception {

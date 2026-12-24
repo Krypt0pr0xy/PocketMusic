@@ -14,6 +14,7 @@ import java.util.List;
 public final class PlaylistActivity extends BaseActivity {
     private Playlist playlist;
     private RowAdapter<Track> adapter;
+    private TrackList tracks;
     private TextView info;
 
     @Override
@@ -28,16 +29,7 @@ public final class PlaylistActivity extends BaseActivity {
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
         adapter = RowAdapter.tracks(this);
-        list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, i, id) -> play(i));
-        list.setOnItemLongClickListener((p, v, i, id) -> {
-            Track t = adapter.items.get(i);
-            Dialogs.confirm(this, "„" + t.display() + "“ aus der Playlist entfernen?", "Entfernen", () -> {
-                Playlists.get().remove(playlist, t.rel);
-                onLibraryChanged();
-            });
-            return true;
-        });
+        tracks = new TrackList(this, list, adapter, playlist, this::play);
     }
 
     private void play(int i) {
@@ -70,8 +62,8 @@ public final class PlaylistActivity extends BaseActivity {
 
     @Override
     public void onLibraryChanged() {
-        adapter.set(Playlists.get().tracks(playlist));
-        info.setText(adapter.items.isEmpty() ? "Noch keine Titel in dieser Playlist." : "Lange drücken: aus der Playlist entfernen");
+        tracks.set(Playlists.get().tracks(playlist));
+        info.setText(adapter.items.isEmpty() ? "Noch keine Titel in dieser Playlist." : "Lange drücken: auswählen, verschieben, entfernen");
     }
 
     @Override public void onPlayerChanged() { adapter.notifyDataSetChanged(); }

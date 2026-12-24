@@ -17,11 +17,13 @@ abstract class RowAdapter<T> extends BaseAdapter {
     static final class Holder {
         ImageView image;
         TextView title, sub;
+        private boolean selected;
     }
 
     private final Context c;
     private final boolean images;
     List<T> items = new ArrayList<>();
+    java.util.Set<T> selected = java.util.Collections.emptySet();
 
     RowAdapter(Context c, boolean images) {
         this.c = c;
@@ -47,7 +49,7 @@ abstract class RowAdapter<T> extends BaseAdapter {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(Ui.dp(c, 64));
             int p = Ui.dp(c, 8);
-            row.setBackground(Ui.rowCard(c));
+            row.setBackground(Ui.rowCard(c, false));
             int side = row.getBackground() == null ? 0 : p * 2;
             row.setPadding(side, p, side, p);
             h.image = new ImageView(c);
@@ -64,7 +66,15 @@ abstract class RowAdapter<T> extends BaseAdapter {
             row.setTag(h);
             v = row;
         }
-        bind(items.get(i), (Holder) v.getTag());
+        Holder h = (Holder) v.getTag();
+        T item = items.get(i);
+        if (h.selected != selected.contains(item)) {
+            h.selected = !h.selected;
+            int l = v.getPaddingLeft(), t = v.getPaddingTop(), r = v.getPaddingRight(), b = v.getPaddingBottom();
+            v.setBackground(Ui.rowCard(c, h.selected));
+            v.setPadding(l, t, r, b);
+        }
+        bind(item, h);
         return v;
     }
 

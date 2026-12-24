@@ -21,5 +21,14 @@ final class VideoStore {
         prefs.edit().putInt("pos:" + rel, posMs).putString("last", rel).apply();
     }
 
+    /** Wie save(), für lange Musiktitel, Hörbücher und Podcasts */
+    static void keep(String rel, int posMs, int durMs) {
+        if (posMs < 5000 || posMs >= durMs * 0.95) {
+            if (position(rel) > 0) forget(rel);
+        } else {
+            prefs.edit().putInt("pos:" + rel, posMs).apply();
+        }
+    }
+
     static void forget(String rel) { prefs.edit().remove("pos:" + rel).apply(); }
 }

@@ -15,6 +15,14 @@ public final class PlaylistsActivity extends BaseActivity {
         super.onCreate(b);
         screen("Playlists");
         add(Ui.button(this, "Neue Playlist", true, v -> Dialogs.newPlaylist(this, this::open)));
+        android.view.View[] auto = new android.view.View[Lists.AUTO.length];
+        String[] names = {"Neu", "Zuletzt gehört", "Meistgespielt"};
+        for (int i = 0; i < auto.length; i++) {
+            final String key = Lists.AUTO[i];
+            auto[i] = Ui.chip(this, names[i], false, v -> startActivity(new Intent(this, GroupActivity.class).putExtra("key", key)));
+            auto[i].setPadding(0, 0, 0, 0);
+        }
+        add(Ui.row(this, auto));
         add(Ui.text(this, "Lange drücken: umbenennen oder löschen", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
         adapter = new RowAdapter<Playlist>(this, false) {

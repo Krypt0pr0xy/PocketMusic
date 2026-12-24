@@ -23,6 +23,7 @@ public final class VideosActivity extends BaseActivity {
     private static final Set<String> REQUESTED = Collections.synchronizedSet(new HashSet<String>());
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private RowAdapter<Track> adapter;
+    private TrackList videos;
     private TextView info;
 
     @Override
@@ -40,12 +41,7 @@ public final class VideosActivity extends BaseActivity {
                 h.image.setImageBitmap(thumb(t));
             }
         };
-        list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, i, id) -> startActivity(VideoActivity.intent(this, adapter.items.get(i))));
-        list.setOnItemLongClickListener((p, v, i, id) -> {
-            Dialogs.delete(this, adapter.items.get(i));
-            return true;
-        });
+        videos = new TrackList(this, list, adapter, null, i -> startActivity(VideoActivity.intent(this, adapter.items.get(i))));
     }
 
     private Bitmap thumb(final Track t) {
@@ -68,7 +64,7 @@ public final class VideosActivity extends BaseActivity {
         List<Track> l = Library.get().list(true);
         Track last = Library.get().byRel(VideoStore.last());
         if (last != null && l.remove(last)) l.add(0, last);
-        adapter.set(l);
-        info.setText(l.isEmpty() ? "Noch keine Videos. Lade Dateien über „WLAN-Zugriff“ hoch." : "Zuletzt gesehen steht oben. Lange drücken: löschen");
+        videos.set(l);
+        info.setText(l.isEmpty() ? "Noch keine Videos. Lade Dateien über „WLAN-Zugriff“ hoch." : "Zuletzt gesehen steht oben. Lange drücken: auswählen");
     }
 }

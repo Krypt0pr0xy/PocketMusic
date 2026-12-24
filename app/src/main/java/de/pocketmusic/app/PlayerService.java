@@ -116,7 +116,7 @@ public final class PlayerService extends Service {
     }
 
     /** Ab Android 6 verlangt, Voraussetzung ab Android 12 */
-    private static int immutable(int flags) { return Build.VERSION.SDK_INT >= 23 ? flags | PendingIntent.FLAG_IMMUTABLE : flags; }
+    static int immutable(int flags) { return Build.VERSION.SDK_INT >= 23 ? flags | PendingIntent.FLAG_IMMUTABLE : flags; }
 
     private Notification build(boolean ongoing) {
         Player p = Player.get();
@@ -135,6 +135,7 @@ public final class PlayerService extends Service {
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle(t == null ? "PocketMusic" : t.display())
                 .setContentText(text)
+                .setLargeIcon(p.video() == null ? p.art() : null)
                 .setShowWhen(false)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setOngoing(ongoing)

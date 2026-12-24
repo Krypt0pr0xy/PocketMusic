@@ -83,6 +83,16 @@ final class Playlists {
         if (p.items.remove(rel)) save();
     }
 
+    /** Verschiebt einen Titel um „by“ Plätze. */
+    void move(Playlist p, String rel, int by) {
+        int i = p.items.indexOf(rel), to = i + by;
+        // Dateien, die gerade fehlen (microSD entfernt), überspringen
+        while (to >= 0 && to < p.items.size() && Library.get().byRel(p.items.get(to)) == null) to += by;
+        if (i < 0 || to < 0 || to >= p.items.size()) return;
+        p.items.add(to, p.items.remove(i));
+        save();
+    }
+
     boolean isFavorite(String rel) { return find(FAVORITES).items.contains(rel); }
 
     void toggleFavorite(String rel) {

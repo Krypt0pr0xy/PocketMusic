@@ -63,6 +63,8 @@ final class Downloader {
         private static int next = 1;
         final int id;
         final String url;
+        /** Gewünschter Name ohne Endung und Unterordner, leer = wie auf dem Server */
+        String title = "", dir = "";
         volatile String name, error = "";
         volatile int state = WAIT;
         volatile long got, size = -1;
@@ -107,10 +109,15 @@ final class Downloader {
     }
 
     /** false, wenn der Text keinen Link enthält */
-    boolean add(String text) {
+    boolean add(String text) { return add(text, "", ""); }
+
+    boolean add(String text, String title, String dir) {
         String url = findLink(text);
         if (url == null) return false;
         final Item i = new Item(url);
+        i.title = title;
+        i.dir = dir;
+        if (!title.isEmpty()) i.name = title;
         synchronized (this) {
             items.add(0, i);
             for (int k = items.size() - 1; k >= KEEP; k--) if (!items.get(k).active()) items.remove(k);
@@ -225,10 +232,14 @@ final class Downloader {
                 if (page && mayBePage) next = embedded(in, c.getURL());
                 if (next == null) throw new Library.StoreException("Unter diesem Link liegt keine Musik- oder Videodatei.");
             } else {
+                if (!i.title.isEmpty()) {
+                    String own = WebServer.clean(i.title.replace('/', '-').replace('.', ' ') + name.substring(name.lastIndexOf('.')));
+                    if (Library.videoType(own) != null) name = own;
+                }
                 i.name = name;
                 i.size = length(c);
                 Library lib = Library.get();
-                File f = lib.store(name, in, i.size, n -> {
+                File f = lib.store(i.dir, name, in, i.size, n -> {
                     i.got = n;
                     if (i.cancelled) throw new Cancelled();
                 });

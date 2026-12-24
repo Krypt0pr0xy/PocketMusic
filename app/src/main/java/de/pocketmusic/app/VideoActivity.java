@@ -16,6 +16,12 @@ import android.widget.VideoView;
 
 import de.pocketmusic.app.Library.Track;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
 @SuppressWarnings("deprecation")
 public final class VideoActivity extends Activity implements Player.VideoTarget {
     private static final int HIDE_MS = 3000;
@@ -30,12 +36,15 @@ public final class VideoActivity extends Activity implements Player.VideoTarget 
     /** Soll laufen, sobald das Video (wieder) geladen ist */
     private boolean autoplay = true;
     private int resumeMs;
+    private List<Cues.Cue> cues = new ArrayList<>();
+    private boolean subs;
+    private TextView subtitle;
     private final Runnable hide = () -> show(false);
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             update();
-            Ui.MAIN.postDelayed(this, 500);
+            Ui.MAIN.postDelayed(this, cues.isEmpty() ? 500 : 200);
         }
     };
 
@@ -89,7 +98,31 @@ public final class VideoActivity extends Activity implements Player.VideoTarget 
         TextView title = Ui.oneLine(Ui.heading(Ui.text(this, track.display(), 18, Ui.TEXT)));
         title.setBackgroundColor(0xAA000000);
         title.setPadding(p, p, p, p);
-        top = title;
+        LinearLayout head = new LinearLayout(this);
+        head.setBackgroundColor(0xAA000000);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(title, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        title.setBackground(null);
+        loadSubtitles();
+        if (!cues.isEmpty()) {
+            Button b = Ui.chip(this, "Untertitel", subs, null);
+            b.setOnClickListener(v -> {
+                subs = !subs;
+                getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("subs", subs).apply();
+                Ui.chip(b, subs);
+                show(true);
+            });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.dp(this, 112), Ui.WRAP);
+            l.rightMargin = p;
+            head.addView(b, l);
+        }
+        subtitle = Ui.text(this, "", 20, 0xFFFFFFFF);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setShadowLayer(Ui.dp(this, 3), 0, 0, 0xFF000000);
+        FrameLayout.LayoutParams s = new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM);
+        s.setMargins(p * 2, 0, p * 2, p * 2);
+        root.addView(subtitle, s);
+        top = head;
         root.addView(top, new FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.TOP));
 
         LinearLayout bar = Ui.column(this);
@@ -154,7 +187,23 @@ public final class VideoActivity extends Activity implements Player.VideoTarget 
         if (on) Ui.MAIN.postDelayed(hide, HIDE_MS);
     }
 
+    private void loadSubtitles() {
+        subs = getSharedPreferences("settings", MODE_PRIVATE).getBoolean("subs", true);
+        for (String e : new String[]{"srt", "vtt"}) {
+            File f = Library.side(track, e);
+            if (f == null || !cues.isEmpty()) continue;
+            try {
+                cues = Cues.subtitles(Json.text(new FileInputStream(f), 2 << 20));
+            } catch (IOException x) {
+                android.util.Log.w("PocketMusic", "Untertitel unlesbar", x);
+            }
+        }
+    }
+
     private void update() {
+        String text = subs && prepared ? Cues.subtitle(cues, view.getCurrentPosition()) : "";
+        if (!text.contentEquals(subtitle.getText())) subtitle.setText(text);
+        subtitle.setTranslationY(bottom.getVisibility() == View.VISIBLE ? -bottom.getHeight() : 0);
         toggle.setText(videoPlaying() ? "Pause" : "Abspielen");
         dur.setText(Ui.time(videoDur()));
         if (dragging) return;

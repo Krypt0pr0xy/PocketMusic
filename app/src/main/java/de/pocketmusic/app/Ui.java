@@ -16,12 +16,14 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -214,12 +216,32 @@ final class Ui {
     }
 
     /** Hintergrund einer Listenzeile, null = keine Karte */
-    static Drawable rowCard(Context c) {
+    static Drawable rowCard(Context c, boolean selected) {
+        if (selected) {
+            GradientDrawable g = round(c, mix(BG, ACCENT));
+            g.setStroke(dp(c, 1), ACCENT);
+            return g;
+        }
         if (plain) return null;
         if (!stripe) return round(c, SURFACE);
         LayerDrawable d = new LayerDrawable(new Drawable[]{round(c, ACCENT), round(c, SURFACE)});
         d.setLayerInset(1, dp(c, 4), 0, 0, 0);
         return d;
+    }
+
+    static Switch toggle(Context c, String s, boolean on, Callback<Boolean> changed) {
+        Switch w = new Switch(c);
+        w.setText(s);
+        w.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        w.setTextColor(TEXT);
+        w.setMinimumHeight(dp(c, 48));
+        w.setChecked(on);
+        w.setOnCheckedChangeListener((x, v) -> changed.run(v));
+        return w;
+    }
+
+    static void hideKeyboard(View v) {
+        ((InputMethodManager) v.getContext().getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0);
     }
 
     /** Überschrift eines Abschnitts */

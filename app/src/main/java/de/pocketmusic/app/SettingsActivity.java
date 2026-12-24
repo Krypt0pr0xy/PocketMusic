@@ -4,7 +4,6 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
-import android.widget.Switch;
 
 public final class SettingsActivity extends BaseActivity {
     @Override
@@ -35,14 +34,21 @@ public final class SettingsActivity extends BaseActivity {
         }
         add(Ui.row(this, v));
 
+        label("Titel überblenden");
+        final int[] secs = {0, 3, 6, 10};
+        final android.widget.Button[] fade = new android.widget.Button[secs.length];
+        for (int i = 0; i < secs.length; i++) {
+            final int n = i;
+            fade[i] = Ui.chip(this, secs[i] == 0 ? "Aus" : secs[i] + " s", secs[i] == Player.get().crossfade(), x -> {
+                Player.get().setCrossfade(secs[n]);
+                for (int k = 0; k < secs.length; k++) Ui.chip(fade[k], k == n);
+            });
+        }
+        add(Ui.row(this, fade));
+        add(Ui.button(this, "Equalizer", false, x -> startActivity(new Intent(this, EqualizerActivity.class))));
+
         label("Updates (installiert: " + BuildConfig.VERSION_NAME + ")");
-        Switch auto = add(new Switch(this));
-        auto.setText("Automatisch suchen");
-        auto.setTextSize(16);
-        auto.setTextColor(Ui.TEXT);
-        auto.setMinimumHeight(Ui.dp(this, 48));
-        auto.setChecked(Updater.auto(this));
-        auto.setOnCheckedChangeListener((x, on) -> Updater.setAuto(this, on));
+        add(Ui.toggle(this, "Automatisch suchen", Updater.auto(this), on -> Updater.setAuto(this, on)));
         add(Ui.button(this, "Jetzt nach Update suchen", false, x -> Updater.check(this, true)));
 
         label("Handy");

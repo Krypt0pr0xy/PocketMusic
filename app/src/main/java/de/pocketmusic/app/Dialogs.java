@@ -41,37 +41,36 @@ final class Dialogs {
         });
     }
 
-    /** Nach langem Drücken auf einen Titel in der Musikliste */
-    static void track(final Activity a, final Library.Track t) {
-        new AlertDialog.Builder(a).setTitle(t.display())
-                .setItems(new String[]{"Zu Playlist hinzufügen", "Löschen"}, (d, i) -> {
-                    if (i == 0) addToPlaylist(a, t);
-                    else delete(a, t);
-                }).show();
+    static void delete(final Activity a, final List<Library.Track> l, final Runnable done) {
+        String what = l.size() == 1 ? "„" + l.get(0).display() + "“" : l.size() + " Dateien";
+        confirm(a, what + " endgültig löschen?", "Löschen", () -> {
+            done.run();
+            new Thread(() -> {
+                int failed = 0;
+                for (Library.Track t : l) {
+                    try {
+                        if (!Library.get().delete(t)) failed++;
+                    } catch (Exception e) {
+                        android.util.Log.w("PocketMusic", "Löschen fehlgeschlagen", e);
+                        failed++;
+                    }
+                }
+                if (failed > 0) Ui.toast(a, failed == 1 ? "Eine Datei lässt sich nicht löschen." : failed + " Dateien lassen sich nicht löschen.");
+            }, "delete").start();
+        });
     }
 
-    static void delete(final Activity a, final Library.Track t) {
-        confirm(a, "„" + t.display() + "“ endgültig löschen?", "Löschen", () -> new Thread(() -> {
-            boolean ok = false;
-            try {
-                ok = Library.get().delete(t);
-            } catch (Exception e) {
-                android.util.Log.w("PocketMusic", "Löschen fehlgeschlagen", e);
-            }
-            if (!ok) Ui.toast(a, "Die Datei lässt sich nicht löschen.");
-        }, "delete").start());
-    }
-
-    static void addToPlaylist(final Activity a, final Library.Track t) {
+    static void addToPlaylist(final Activity a, final List<Library.Track> l, final Runnable done) {
         final List<Playlists.Playlist> all = Playlists.get().all();
         String[] names = new String[all.size() + 1];
         for (int i = 0; i < all.size(); i++) names[i] = all.get(i).name;
         names[all.size()] = "Neue Playlist …";
         final Ui.Callback<Playlists.Playlist> add = p -> {
-            Playlists.get().add(p, t.rel);
+            for (Library.Track t : l) Playlists.get().add(p, t.rel);
+            done.run();
             Ui.toast(a, "Zu „" + p.name + "“ hinzugefügt.");
         };
-        new AlertDialog.Builder(a).setTitle("„" + t.display() + "“ hinzufügen zu")
+        new AlertDialog.Builder(a).setTitle("Hinzufügen zu")
                 .setItems(names, (d, i) -> {
                     if (i < all.size()) add.run(all.get(i));
                     else newPlaylist(a, add);

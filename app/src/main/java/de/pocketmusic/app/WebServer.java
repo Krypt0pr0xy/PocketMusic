@@ -22,6 +22,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -286,6 +287,11 @@ final class WebServer {
             send(out, 200, "text/html; charset=utf-8", themed());
             return;
         }
+        if (r.path.startsWith("/download/") && r.method.equals("GET")) {
+            lastActivity = SystemClock.elapsedRealtime();
+            download(r.path.substring(10), out);
+            return;
+        }
         if (!r.path.startsWith("/api/")) throw new HttpError(404, "Adresse unbekannt.");
         checkPin(r.headers.get("x-pin"));
         lastActivity = SystemClock.elapsedRealtime();
@@ -303,6 +309,16 @@ final class WebServer {
             case "DELETE /api/files":
                 delete(r.query.get("id"));
                 send(out, 204, null, null);
+                break;
+            case "GET /api/playlists":
+                sendJson(out, 200, playlists());
+                break;
+            case "POST /api/playlist":
+                playlist(r);
+                send(out, 204, null, null);
+                break;
+            case "POST /api/ticket":
+                sendJson(out, 201, ticket(r.query.get("id")));
                 break;
             case "PUT /api/upload":
                 upload(r, in);
@@ -371,7 +387,7 @@ final class WebServer {
                     .put("pos", v != null ? v.videoPos() : p.pos())
                     .put("dur", v != null ? v.videoDur() : p.dur())
                     .put("vol", p.volume()).put("volMax", p.volumeMax())
-                    .put("shuffle", p.shuffle()).put("repeat", p.repeat());
+                    .put("shuffle", p.shuffle()).put("repeat", p.repeat() != Player.OFF).put("repeatOne", p.repeat() == Player.ONE);
         });
         return o.put("free", Library.get().free()).put("downloads", Downloader.get().json()).put("theme", Theme.current(ctx).css()).toString();
     }
@@ -397,6 +413,10 @@ final class WebServer {
                 case "shuffle": p.toggleShuffle(); break;
                 case "repeat": p.toggleRepeat(); break;
                 case "seek": p.seek(number(value, Integer.MAX_VALUE / 1000)); break;
+                case "list":
+                    if (value == null || Lists.tracks(value).isEmpty()) throw new HttpError(404, "Diese Liste ist leer.");
+                    Lists.play(Lists.id(value, null));
+                    break;
                 case "volume": p.setVolume(number(value, p.volumeMax())); break;
                 case "play":
                     if (value == null) throw new HttpError(400, "Datei fehlt.");
@@ -427,6 +447,93 @@ final class WebServer {
             }
         }
         return a.toString();
+    }
+
+    /** Playlists und automatische Listen; Letztere lassen sich nur abspielen */
+    private static String playlists() throws Exception {
+        return Ui.onMain(() -> {
+            JSONArray a = new JSONArray();
+            for (Playlists.Playlist p : Playlists.get().all()) a.put(playlist("list:" + p.name).put("fixed", Playlists.isFavorites(p)));
+            for (String k : Lists.AUTO) a.put(playlist(k).put("auto", true));
+            return a.toString();
+        });
+    }
+
+    private static JSONObject playlist(String key) throws JSONException {
+        JSONArray items = new JSONArray();
+        for (Track t : Lists.tracks(key)) items.put(new JSONObject().put("id", t.id).put("name", t.display()).put("artist", t.artist));
+        return new JSONObject().put("key", key).put("name", Lists.title(key)).put("items", items);
+    }
+
+    private static void playlist(final Request r) throws Exception {
+        final String cmd = String.valueOf(r.query.get("cmd")), name = String.valueOf(r.query.get("name")), to = r.query.get("to"), id = r.query.get("id");
+        Ui.onMain(() -> {
+            Playlists all = Playlists.get();
+            if (cmd.equals("create")) {
+                if (all.create(name) == null) throw new HttpError(400, "Der Name ist leer oder schon vergeben.");
+                return null;
+            }
+            Playlists.Playlist p = all.find(name);
+            if (p == null) throw new HttpError(404, "Playlist nicht gefunden.");
+            if (cmd.equals("rename") || cmd.equals("delete")) {
+                if (Playlists.isFavorites(p)) throw new HttpError(400, "„Favoriten“ ist fest vorhanden.");
+                if (cmd.equals("delete")) all.delete(p);
+                else if (to == null || !all.rename(p, to)) throw new HttpError(400, "Der Name ist leer oder schon vergeben.");
+                return null;
+            }
+            Track t = id == null ? null : Library.get().byId(id);
+            if (t == null || t.video) throw new HttpError(404, "Datei nicht gefunden.");
+            switch (cmd) {
+                case "add": all.add(p, t.rel); break;
+                case "remove": all.remove(p, t.rel); break;
+                case "up": all.move(p, t.rel, -1); break;
+                case "down": all.move(p, t.rel, 1); break;
+                default: throw new HttpError(400, "Unbekannter Befehl.");
+            }
+            return null;
+        });
+        Library.get().touch();
+    }
+
+    // ---- Vom Handy auf den PC: ein Einmal-Link, denn beim Herunterladen kann der Browser keine PIN mitschicken
+
+    private static final long TICKET_MS = 60000;
+    private final Map<String, Object[]> tickets = new HashMap<>();
+
+    private synchronized String ticket(String id) throws HttpError, JSONException {
+        Track t = id == null ? null : Library.get().byId(id);
+        if (t == null) throw new HttpError(404, "Datei nicht gefunden.");
+        long now = SystemClock.elapsedRealtime();
+        for (java.util.Iterator<Object[]> i = tickets.values().iterator(); i.hasNext(); ) if (now > (long) i.next()[1]) i.remove();
+        byte[] b = new byte[16];
+        new SecureRandom().nextBytes(b);
+        StringBuilder key = new StringBuilder();
+        for (byte x : b) key.append(String.format(Locale.US, "%02x", x & 255));
+        tickets.put(key.toString(), new Object[]{t, now + TICKET_MS});
+        return new JSONObject().put("url", "/download/" + key).toString();
+    }
+
+    private void download(String key, OutputStream out) throws IOException, HttpError {
+        Object[] t;
+        synchronized (this) {
+            t = tickets.remove(key);
+        }
+        if (t == null || SystemClock.elapsedRealtime() > (long) t[1]) throw new HttpError(404, "Dieser Link ist abgelaufen.");
+        Track track = (Track) t[0];
+        if (!track.file.exists()) throw new HttpError(404, "Datei nicht gefunden.");
+        FileInputStream in = new FileInputStream(track.file);
+        uploads.incrementAndGet(); // hält den Server wach
+        try {
+            out.write(("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+                    + "Content-Type: application/octet-stream\r\nContent-Length: " + track.file.length()
+                    + "\r\nContent-Disposition: attachment; filename*=UTF-8''" + android.net.Uri.encode(track.name) + "\r\n\r\n").getBytes(Library.UTF8));
+            byte[] b = new byte[65536];
+            for (int n; (n = in.read(b)) > 0; lastActivity = SystemClock.elapsedRealtime()) out.write(b, 0, n);
+            out.flush();
+        } finally {
+            uploads.decrementAndGet();
+            Library.close(in);
+        }
     }
 
     private void delete(String id) throws Exception {
@@ -465,10 +572,13 @@ final class WebServer {
         }
         String name = clean(r.query.get("name"));
         if (size < 0 || name.length() == 0) throw new HttpError(400, "Ungültiger Dateiname oder ungültige Größe.");
-        if (Library.videoType(name) == null) throw new HttpError(415, "Dieser Dateityp ist nicht erlaubt.");
+        boolean side = name.indexOf('.') > 0 && Library.isSide(name);
+        if (!side && Library.videoType(name) == null) throw new HttpError(415, "Dieser Dateityp ist nicht erlaubt.");
         uploads.incrementAndGet();
         try {
-            Library.get().store(name, in, size, n -> lastActivity = SystemClock.elapsedRealtime());
+            Library.Progress alive = n -> lastActivity = SystemClock.elapsedRealtime();
+            if (side) Library.get().storeSide(name, in, size, alive);
+            else Library.get().store(name, in, size, alive);
         } catch (Library.StoreException e) {
             throw new HttpError(507, e.getMessage());
         } finally {

@@ -1,14 +1,23 @@
 package de.pocketmusic.app;
 
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.media.AudioManager;
+import android.media.MediaDescription;
 import android.media.MediaMetadata;
 import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.text.TextUtils;
+import android.util.Log;
 
 import de.pocketmusic.app.Library.Track;
 
@@ -44,9 +53,27 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     /** base = Reihenfolge der Liste, order = Reihenfolge der Wiedergabe */
     private final List<Track> base = new ArrayList<>(), order = new ArrayList<>();
-    private int index = -1, startMs, failures;
-    private boolean shuffle, repeat;
+    /** Wiederholen: aus, alle, einen */
+    static final int OFF = 0, ALL = 1, ONE = 2;
+    /** Ab dieser Länge (Hörbuch, Podcast, Mix) wird die Stelle gemerkt */
+    private static final int LONG_SEC = 15 * 60;
+    private int index = -1, startMs, failures, repeat;
+    private boolean shuffle, counted;
     private MediaPlayer mp;
+    /** Vorbereiteter nächster Titel für einen Wechsel ohne Pause; linked = Android wechselt selbst */
+    private MediaPlayer nextMp, fading;
+    private Track nextOf;
+    private boolean nextReady, linked;
+    private long fadeStart;
+    private float duck = 1, speed = 1, applied = 1;
+    private int crossfade;
+    /** Einschlaf-Timer: Zeitpunkt oder Ende des Titels */
+    private long sleepAt;
+    private boolean sleepAtEnd;
+    private Bitmap art;
+    private Track artOf;
+    private String metaKey;
+    private final WifiManager.WifiLock wifi;
     private boolean prepared, playing, hasFocus, resumeOnGain;
     private VideoTarget video;
     private MediaSession session;
@@ -55,7 +82,33 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         public void run() {
             if (!playing) return;
             savePosition();
+            count();
             Ui.MAIN.postDelayed(this, 5000);
+        }
+    };
+    private final Runnable sleep = () -> {
+        sleepAt = 0;
+        pauseAny();
+        changed();
+    };
+    private final Runnable fader = new Runnable() {
+        @Override
+        public void run() {
+            if (fading != null) {
+                float f = (SystemClock.elapsedRealtime() - fadeStart) / (crossfade * 1000f);
+                if (f >= 1) {
+                    endFade();
+                } else {
+                    fading.setVolume((1 - f) * duck, (1 - f) * duck);
+                    mp.setVolume(f * duck, f * duck);
+                }
+                Ui.MAIN.postDelayed(this, 60);
+                return;
+            }
+            if (!playing || !prepared || crossfade == 0) return;
+            long left = (long) ((mp.getDuration() - mp.getCurrentPosition()) / speed) - crossfade * 1000L;
+            if (left <= 0 && nextReady && mp.getDuration() > crossfade * 3000 && peek() != null) takeOver(true);
+            Ui.MAIN.postDelayed(this, Math.max(60, Math.min(left, 1000)));
         }
     };
 
@@ -71,6 +124,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         prefs = c.getSharedPreferences("player", Context.MODE_PRIVATE);
         queue = c.getSharedPreferences("queue", Context.MODE_PRIVATE);
+        wifi = ((WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "PocketMusic:stream");
+        wifi.setReferenceCounted(false);
         createSession();
     }
 
@@ -81,16 +136,25 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     /** Kurz unterbrochen, z. B. durch einen Anruf; danach geht es von selbst weiter */
     boolean interrupted() { return resumeOnGain; }
     boolean shuffle() { return shuffle; }
-    boolean repeat() { return repeat; }
+    int repeat() { return repeat; }
+    float speed() { return speed; }
+    int crossfade() { return crossfade; }
+    List<Track> queue() { return new ArrayList<>(order); }
+    int index() { return index; }
+    Bitmap art() { return current() != null && current().equals(artOf) ? art : null; }
+    boolean sleepAtEnd() { return sleepAtEnd; }
+    /** Minuten bis zum Einschlafen, 0 = aus */
+    int sleepLeft() { return sleepAt == 0 ? 0 : (int) Math.max(1, (sleepAt - SystemClock.elapsedRealtime() + 59999) / 60000); }
     int volume() { return am.getStreamVolume(AudioManager.STREAM_MUSIC); }
     int volumeMax() { return am.getStreamMaxVolume(AudioManager.STREAM_MUSIC); }
     VideoTarget video() { return video; }
-    private int posMs() { return prepared ? mp.getCurrentPosition() : startMs; }
+    int posMs() { return prepared ? mp.getCurrentPosition() : startMs; }
     int pos() { return posMs() / 1000; }
 
     int dur() {
-        if (prepared) return Math.max(0, mp.getDuration() / 1000);
         Track t = current();
+        if (t != null && t.live) return 0;
+        if (prepared) return Math.max(0, mp.getDuration() / 1000);
         return t == null ? 0 : t.dur;
     }
 
@@ -98,9 +162,15 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     void removeListener(Listener l) { listeners.remove(l); }
 
     private void changed() {
+        syncNext();
+        loadArt();
+        Track t = current();
+        if (playing && t != null && t.url != null) wifi.acquire();
+        else if (wifi.isHeld()) wifi.release();
         updateSession();
         for (Listener l : listeners) l.onPlayerChanged();
         PlayerService.sync(ctx);
+        Widget.update(ctx);
     }
 
     // ---- Steuerung
@@ -108,6 +178,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     void playList(List<Track> list, int start) {
         if (start < 0 || start >= list.size()) return;
         closeVideo();
+        savePosition();
         Track first = list.get(start);
         base.clear();
         base.addAll(list);
@@ -115,8 +186,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         failures = 0;
         if (!requestFocus()) {
             playing = false;
-            startMs = 0;
             release();
+            startMs = 0;
             saveQueue();
             changed();
             return;
@@ -155,7 +226,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     private void play() {
         if (current() == null) {
-            List<Track> all = Library.get().list(false);
+            List<Track> all = Library.get().songs();
             if (all.isEmpty()) Ui.toast(ctx, "Noch keine Musik vorhanden.");
             else playList(all, shuffle ? (int) (Math.random() * all.size()) : 0);
             return;
@@ -172,14 +243,17 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     void pause() {
         resumeOnGain = false;
         playing = false;
+        endFade();
         if (prepared && mp.isPlaying()) mp.pause();
         savePosition();
+        if (current() != null && current().live) release(); // Sender beim Fortsetzen neu verbinden
         changed();
     }
 
     void next() {
         if (video != null || order.isEmpty()) return;
         failures = 0;
+        savePosition();
         index = (index + 1) % order.size();
         load(0);
         savePosition();
@@ -192,6 +266,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
             seek(0);
             return;
         }
+        savePosition();
         index = (index - 1 + order.size()) % order.size();
         load(0);
         savePosition();
@@ -202,7 +277,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
             video.videoSeek(sec);
             return;
         }
-        if (current() == null) return;
+        if (current() == null || current().live) return;
+        endFade();
         int ms = Math.max(0, Math.min(sec, Math.max(0, dur()))) * 1000;
         if (prepared) mp.seekTo(ms);
         startMs = ms;
@@ -218,8 +294,93 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     }
 
     void toggleRepeat() {
-        repeat = !repeat;
+        repeat = (repeat + 1) % 3;
         savePosition();
+        changed();
+    }
+
+    /** API 23: Geschwindigkeit ohne Änderung der Tonhöhe */
+    static boolean canSpeed() { return Build.VERSION.SDK_INT >= 23; }
+
+    void setSpeed(float s) {
+        speed = s;
+        prefs.edit().putFloat("speed", s).apply();
+        if (prepared && mp.isPlaying()) applySpeed();
+        changed();
+    }
+
+    private void applySpeed() {
+        if (!canSpeed() || current() == null) return;
+        float s = current().live ? 1 : speed;
+        if (s == applied) return;
+        try {
+            mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(s));
+            applied = s;
+        } catch (RuntimeException e) {
+            Log.w("PocketMusic", "Geschwindigkeit nicht möglich", e);
+        }
+    }
+
+    /** Sekunden, 0 = nahtlos ohne Überblenden */
+    void setCrossfade(int sec) {
+        endFade();
+        crossfade = sec;
+        prefs.edit().putInt("crossfade", sec).apply();
+        dropNext();
+        changed();
+        startFader();
+    }
+
+    /** minutes: 0 = aus, -1 = am Ende des Titels */
+    void setSleep(int minutes) {
+        Ui.MAIN.removeCallbacks(sleep);
+        sleepAtEnd = minutes < 0;
+        sleepAt = minutes > 0 ? SystemClock.elapsedRealtime() + minutes * 60000L : 0;
+        if (minutes > 0) Ui.MAIN.postDelayed(sleep, minutes * 60000L);
+        changed();
+    }
+
+    // ---- Warteschlange
+
+    /** next: direkt nach dem laufenden Titel, sonst ans Ende. Schon vorhandene Titel werden verschoben. */
+    void enqueue(List<Track> list, boolean next) {
+        Track cur = current();
+        if (cur == null) {
+            playList(list, 0);
+            return;
+        }
+        List<Track> l = new ArrayList<>(list);
+        l.remove(cur);
+        base.removeAll(l);
+        order.removeAll(l);
+        index = order.indexOf(cur);
+        order.addAll(next ? index + 1 : order.size(), l);
+        base.addAll(next ? base.indexOf(cur) + 1 : base.size(), l);
+        saveQueue();
+        changed();
+    }
+
+    void jump(int i) {
+        if (i < 0 || i >= order.size() || !requestFocus()) return;
+        closeVideo();
+        savePosition();
+        failures = 0;
+        index = i;
+        playing = true;
+        load(0);
+        savePosition();
+    }
+
+    void move(int from, int to) {
+        if (from < 0 || to < 0 || from >= order.size() || to >= order.size()) return;
+        Track cur = current();
+        order.add(to, order.remove(from));
+        if (!shuffle) {
+            base.clear();
+            base.addAll(order);
+        }
+        index = order.indexOf(cur);
+        saveQueue();
         changed();
     }
 
@@ -234,8 +395,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         boolean was = t.equals(cur);
         if (was) {
             playing = false;
-            startMs = 0;
             release();
+            startMs = 0;
         }
         base.remove(t);
         order.remove(t);
@@ -278,27 +439,22 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     private void load(int ms) {
         Track t = current();
+        endFade();
+        dropNext();
         prepared = false;
-        startMs = ms;
+        counted = false;
+        startMs = ms == 0 && t != null ? remembered(t) : ms;
         if (t == null) return;
         if (!playing) { // pausiert: erst beim Abspielen laden
             release();
             changed();
             return;
         }
-        if (mp == null) {
-            mp = new MediaPlayer();
-            mp.setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK);
-            mp.setOnPreparedListener(this);
-            mp.setOnCompletionListener(this);
-            mp.setOnErrorListener(this);
-        } else {
-            mp.reset();
-        }
+        if (mp == null) mp = create();
+        else mp.reset();
+        applied = 1;
         try {
-            mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            mp.setDataSource(t.file.getAbsolutePath());
-            mp.prepareAsync();
+            open(mp, t);
         } catch (IOException | RuntimeException e) {
             // verzögert, damit eine Liste voller defekter Dateien keinen Rekursionsstapel aufbaut
             final MediaPlayer failed = mp;
@@ -309,7 +465,112 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         changed();
     }
 
+    private MediaPlayer create() {
+        MediaPlayer m = new MediaPlayer();
+        m.setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK);
+        m.setOnPreparedListener(this);
+        m.setOnCompletionListener(this);
+        m.setOnErrorListener(this);
+        return m;
+    }
+
+    private static void open(MediaPlayer m, Track t) throws IOException {
+        if (Effects.session() > 0) m.setAudioSessionId(Effects.session());
+        m.setAudioStreamType(AudioManager.STREAM_MUSIC);
+        m.setDataSource(t.url != null ? t.url : t.file.getAbsolutePath());
+        m.prepareAsync();
+    }
+
+    /** Was nach dem laufenden Titel von selbst kommt */
+    private Track peek() {
+        if (!playing || sleepAtEnd || repeat == ONE || current() == null) return null;
+        if (index + 1 < order.size()) return order.get(index + 1);
+        return repeat == ALL && order.size() > 1 ? order.get(0) : null;
+    }
+
+    /** Hält den vorbereiteten Titel passend zur Warteschlange. */
+    private void syncNext() {
+        Track n = prepared && video == null ? peek() : null;
+        if (n != null && (n.url != null || current().url != null)) n = null;
+        if (n == null ? nextOf == null : n.equals(nextOf)) return;
+        dropNext();
+        if (n == null) return;
+        nextOf = n;
+        nextMp = create();
+        try {
+            open(nextMp, n);
+        } catch (IOException | RuntimeException e) { // der normale Wechsel meldet den Fehler
+            nextMp.release();
+            nextMp = null;
+        }
+    }
+
+    private void dropNext() {
+        if (linked && mp != null) {
+            try {
+                mp.setNextMediaPlayer(null);
+            } catch (RuntimeException ignored) {
+                // wird ohnehin neu geladen
+            }
+        }
+        if (nextMp != null) nextMp.release();
+        nextMp = null;
+        nextOf = null;
+        nextReady = linked = false;
+    }
+
+    /** Der vorbereitete Titel übernimmt, beim Überblenden läuft der alte leiser weiter. */
+    private void takeOver(boolean fade) {
+        MediaPlayer old = mp;
+        VideoStore.keep(current().rel, 0, 1); // zu Ende gehört
+        index = order.indexOf(nextOf);
+        mp = nextMp;
+        nextMp = null;
+        nextOf = null;
+        nextReady = linked = false;
+        prepared = true;
+        counted = false;
+        startMs = 0;
+        failures = 0;
+        if (fade) {
+            fading = old;
+            fadeStart = SystemClock.elapsedRealtime();
+            mp.setVolume(0, 0);
+        } else {
+            old.release();
+            mp.setVolume(duck, duck);
+        }
+        applied = 1;
+        startPlayer();
+        savePosition();
+        changed();
+    }
+
+    private void endFade() {
+        if (fading == null) return;
+        fading.release();
+        fading = null;
+        if (mp != null) mp.setVolume(duck, duck);
+    }
+
+    private void startFader() {
+        Ui.MAIN.removeCallbacks(fader);
+        if (crossfade > 0) Ui.MAIN.post(fader);
+    }
+
+    private int remembered(Track t) { return t.live || t.dur < LONG_SEC ? 0 : VideoStore.position(t.rel); }
+
+    /** Zählt einen Titel nach 30 Sekunden oder der Hälfte als gehört. */
+    private void count() {
+        Track t = current();
+        if (counted || t == null || t.url != null || !prepared || pos() < Math.min(30, dur() / 2)) return;
+        counted = true;
+        Stats.played(t.rel);
+    }
+
     private void release() {
+        endFade();
+        dropNext();
         if (mp != null) mp.release();
         mp = null;
         prepared = false;
@@ -317,14 +578,30 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     private void startPlayer() {
         mp.start();
+        applySpeed();
+        startFader();
         Ui.MAIN.removeCallbacks(autosave);
         Ui.MAIN.postDelayed(autosave, 5000);
     }
 
     @Override
     public void onPrepared(MediaPlayer m) {
+        if (m == nextMp) {
+            nextReady = true;
+            if (remembered(nextOf) > 0) m.seekTo(remembered(nextOf));
+            if (crossfade == 0 && prepared) {
+                try {
+                    mp.setNextMediaPlayer(m);
+                    linked = true;
+                } catch (RuntimeException e) {
+                    Log.w("PocketMusic", "Nahtloser Wechsel nicht möglich", e);
+                }
+            }
+            return;
+        }
         if (m != mp) return;
         prepared = true;
+        mp.setVolume(duck, duck);
         if (startMs > 0) mp.seekTo(startMs);
         if (playing) startPlayer();
         changed();
@@ -332,14 +609,28 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     @Override
     public void onCompletion(MediaPlayer m) {
+        if (m == fading) {
+            endFade();
+            return;
+        }
         if (m != mp || !prepared) return;
+        if (current().live) { // Verbindung abgerissen
+            failed();
+            return;
+        }
         failures = 0;
-        advance();
+        if (nextReady && nextOf.equals(peek())) takeOver(false);
+        else advance();
     }
 
     @Override
     public boolean onError(MediaPlayer m, int what, int extra) {
         if (m == mp) failed();
+        else if (m == nextMp) { // der normale Wechsel meldet den Fehler
+            nextMp.release();
+            nextMp = null;
+            nextReady = linked = false;
+        } else if (m == fading) endFade();
         return true;
     }
 
@@ -347,7 +638,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         Track t = current();
         release();
         startMs = 0;
-        if (t != null) Ui.toast(ctx, "„" + t.display() + "“ lässt sich nicht abspielen.");
+        if (t != null) Ui.toast(ctx, "„" + t.display() + "“ lässt sich nicht abspielen." + (t.url == null ? "" : " Besteht eine Internetverbindung?"));
+        if (t != null && t.url != null) playing = false;
         if (!playing) {
             changed();
             return;
@@ -365,11 +657,18 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     /** Titel zu Ende oder defekt: weiter, am Listenende nur mit Wiederholen von vorn. */
     private void advance() {
         if (order.isEmpty()) return;
-        if (index + 1 < order.size()) {
-            index++;
-        } else {
-            index = 0;
-            if (!repeat) playing = false;
+        if (prepared) VideoStore.keep(current().rel, 0, 1); // zu Ende gehört, beginnt wieder von vorn
+        boolean broken = !prepared;
+        if (repeat != ONE || broken) {
+            if (index + 1 < order.size()) index++;
+            else {
+                index = 0;
+                if (repeat == OFF) playing = false;
+            }
+        }
+        if (sleepAtEnd) {
+            sleepAtEnd = false;
+            playing = false;
         }
         load(0);
         savePosition();
@@ -401,11 +700,13 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 changed();
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
-                if (mp != null) mp.setVolume(0.2f, 0.2f);
+                duck = 0.2f;
+                if (mp != null) mp.setVolume(duck, duck);
                 break;
             case AudioManager.AUDIOFOCUS_GAIN:
                 hasFocus = true;
-                if (mp != null) mp.setVolume(1, 1);
+                duck = 1;
+                if (mp != null) mp.setVolume(duck, duck);
                 boolean go = resumeOnGain && video == null;
                 resumeOnGain = false;
                 if (go) play();
@@ -428,7 +729,20 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
             @Override public void onSkipToNext() { next(); }
             @Override public void onSkipToPrevious() { prev(); }
             @Override public void onSeekTo(long ms) { seek((int) (ms / 1000)); }
+            @Override public void onSkipToQueueItem(long id) { jump((int) id); }
+            @Override public void onPlayFromMediaId(String id, Bundle extras) { Lists.play(id); }
+            @Override public void onPlayFromSearch(String q, Bundle extras) { Lists.playSearch(ctx, q); }
+            @Override public void onCustomAction(String a, Bundle extras) {
+                if (a.equals("shuffle")) toggleShuffle();
+                else if (a.equals("repeat")) toggleRepeat();
+                else if (a.equals("favorite") && current() != null && current().url == null) {
+                    Playlists.get().toggleFavorite(current().rel);
+                    changed();
+                }
+            }
         }, Ui.MAIN);
+        session.setSessionActivity(PendingIntent.getActivity(ctx, 1, new Intent(ctx, NowPlayingActivity.class),
+                Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
     }
 
     private boolean isActive() { return video != null ? video.videoPlaying() : playing; }
@@ -436,20 +750,68 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     private void updateSession() {
         Track t = video != null ? video.videoTrack() : current();
         long pos = video != null ? video.videoPos() * 1000L : posMs();
-        session.setPlaybackState(new PlaybackState.Builder()
+        PlaybackState.Builder b = new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT
-                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
-                .setState(isActive() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, pos, 1)
-                .build());
-        if (t != null) {
-            session.setMetadata(new MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, t.display())
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, t.artist)
-                    .putLong(MediaMetadata.METADATA_KEY_DURATION, t.dur * 1000L)
-                    .build());
-            if (!session.isActive()) session.setActive(true);
+                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM
+                        | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH
+                        | (t != null && t.live ? 0 : PlaybackState.ACTION_SEEK_TO))
+                .setActiveQueueItemId(index)
+                .setState(!isActive() ? PlaybackState.STATE_PAUSED : video == null && !prepared && t != null && t.url != null
+                        ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_PLAYING, pos, video == null ? speed : 1);
+        if (video == null && t != null) {
+            b.addCustomAction("shuffle", shuffle ? "Zufall aus" : "Zufall an", shuffle ? R.drawable.ic_shuffle_on : R.drawable.ic_shuffle);
+            b.addCustomAction("repeat", REPEAT[repeat], repeat == ONE ? R.drawable.ic_repeat_one : repeat == ALL ? R.drawable.ic_repeat_on : R.drawable.ic_repeat);
+            if (t.url == null) {
+                boolean fav = Playlists.get().isFavorite(t.rel);
+                b.addCustomAction("favorite", "Favorit", fav ? R.drawable.ic_favorite : R.drawable.ic_favorite_border);
+            }
         }
+        session.setPlaybackState(b.build());
+        if (t == null) return;
+        String key = t.id + t.display() + t.artist + t.album + t.dur + (art() != null) + index + "/" + order.size();
+        if (key.equals(metaKey)) return;
+        metaKey = key;
+        session.setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, t.display())
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, t.artist)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, t.album)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, t.live ? -1 : t.dur * 1000L)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, video == null ? art() : null)
+                .build());
+        List<MediaSession.QueueItem> q = new ArrayList<>();
+        for (int i = Math.max(0, index - 10); i < Math.min(order.size(), index + 90); i++) {
+            Track x = order.get(i);
+            q.add(new MediaSession.QueueItem(new MediaDescription.Builder().setMediaId(x.id).setTitle(x.display()).setSubtitle(x.artist).build(), i));
+        }
+        session.setQueue(q);
+        session.setQueueTitle("Warteschlange");
+        if (!session.isActive()) session.setActive(true);
+    }
+
+    static final String[] REPEAT = {"Wiederholen", "Alle wiederholen", "Titel wiederholen"};
+
+    /** Cover für Sperrbildschirm, Auto und Benachrichtigung */
+    private void loadArt() {
+        final Track t = current();
+        if (t == null || t.equals(artOf)) return;
+        artOf = t;
+        art = null;
+        if (t.url != null) return;
+        new Thread(() -> {
+            final Bitmap b = Covers.load(ctx, t, 320);
+            if (b != null) Ui.MAIN.post(() -> {
+                if (!t.equals(artOf)) return;
+                art = b;
+                changed();
+            });
+        }, "art").start();
+    }
+
+    /** Cover oder Angaben wurden geändert. */
+    void edited() {
+        artOf = null;
+        changed();
     }
 
     // ---- Speichern
@@ -461,14 +823,16 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     }
 
     private void saveQueue() {
+        metaKey = null;
         queue.edit().putString("base", join(base)).putString("order", join(order)).apply();
         savePosition();
     }
 
     private void savePosition() {
         Track t = current();
+        if (t != null && !t.live && dur() >= LONG_SEC) VideoStore.keep(t.rel, posMs(), dur() * 1000);
         prefs.edit().putString("current", t == null ? "" : t.rel).putInt("pos", posMs())
-                .putBoolean("shuffle", shuffle).putBoolean("repeat", repeat).apply();
+                .putBoolean("shuffle", shuffle).putInt("repeatMode", repeat).apply();
     }
 
     /** microSD eingebunden oder entfernt. */
@@ -485,10 +849,12 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     private void restore() {
         shuffle = prefs.getBoolean("shuffle", false);
-        repeat = prefs.getBoolean("repeat", false);
+        repeat = prefs.getInt("repeatMode", prefs.getBoolean("repeat", false) ? ALL : OFF);
+        speed = canSpeed() ? prefs.getFloat("speed", 1) : 1;
+        crossfade = prefs.getInt("crossfade", 0);
         read("base", base);
         read("order", order);
-        Track cur = Library.get().byRel(prefs.getString("current", ""));
+        Track cur = find(prefs.getString("current", ""));
         index = cur == null ? -1 : order.indexOf(cur);
         if (index >= 0) startMs = prefs.getInt("pos", 0);
         else if (!order.isEmpty()) index = 0;
@@ -496,8 +862,12 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     private void read(String key, List<Track> out) {
         for (String rel : queue.getString(key, "").split("\n")) {
-            Track t = rel.length() == 0 ? null : Library.get().byRel(rel);
+            Track t = rel.length() == 0 ? null : find(rel);
             if (t != null) out.add(t);
         }
+    }
+
+    private static Track find(String rel) {
+        return rel.startsWith("http") ? Radio.get().find(rel) : Library.get().byRel(rel);
     }
 }

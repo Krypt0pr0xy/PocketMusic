@@ -22,7 +22,12 @@ public final class App extends Application {
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
             @Override public void onActivityDestroyed(Activity a) {}
         });
+        Edits.init(this);
+        Stats.init(this);
         Library.get().init(this);
+        Radio.get().init(this);
+        Podcasts.get().init(this);
+        Effects.init(this);
         Playlists.get().init(this);
         VideoStore.init(this);
         WebServer.get().init(this);
