@@ -35,6 +35,10 @@ public final class NowPlayingActivity extends BaseActivity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         screen("Läuft gerade");
+        int size = Ui.dp(this, 48);
+        bar.addView(Ui.iconButton(this, R.drawable.ic_delete, "Titel löschen", Ui.ON_HEADER, v -> {
+            if (Player.get().current() != null) Dialogs.delete(this, Player.get().current());
+        }), size, size);
         cover = new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
         cover.setImageDrawable(note());

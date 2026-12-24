@@ -433,16 +433,7 @@ final class WebServer {
         if (id == null) throw new HttpError(400, "Datei fehlt.");
         final Track t = Library.get().byId(id);
         if (t == null) throw new HttpError(404, "Datei nicht gefunden.");
-        Ui.onMain(() -> {
-            Player.get().removed(t);
-            return null;
-        });
         if (!Library.get().delete(t)) throw new HttpError(500, "Die Datei lässt sich nicht löschen.");
-        Ui.onMain(() -> {
-            Playlists.get().forget(t.rel);
-            VideoStore.forget(t.rel);
-            return null;
-        });
     }
 
     private static String search(Request r) throws HttpError, JSONException {

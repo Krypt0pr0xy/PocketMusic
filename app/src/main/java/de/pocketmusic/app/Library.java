@@ -221,9 +221,19 @@ final class Library {
 
     Track byRel(String rel) { return byId(hash(rel)); }
 
-    boolean delete(Track t) {
+    /** Löscht die Datei und nimmt sie aus Wiedergabe und Playlists. Nicht im Hauptthread aufrufen. */
+    boolean delete(final Track t) throws Exception {
+        Ui.onMain(() -> {
+            Player.get().removed(t);
+            return null;
+        });
         boolean ok = t.file.delete() || !t.file.exists();
         scan();
+        if (ok) Ui.onMain(() -> {
+            Playlists.get().forget(t.rel);
+            VideoStore.forget(t.rel);
+            return null;
+        });
         return ok;
     }
 

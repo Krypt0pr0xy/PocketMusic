@@ -33,7 +33,7 @@ public final class MusicActivity extends BaseActivity {
             startActivity(new Intent(this, NowPlayingActivity.class));
         });
         list.setOnItemLongClickListener((p, v, i, id) -> {
-            Dialogs.addToPlaylist(this, adapter.items.get(i));
+            Dialogs.track(this, adapter.items.get(i));
             return true;
         });
         search.addTextChangedListener(new TextWatcher() {
@@ -51,7 +51,7 @@ public final class MusicActivity extends BaseActivity {
             if ((t.display() + "\n" + t.artist).toLowerCase(Locale.GERMANY).contains(q)) shown.add(t);
         adapter.set(shown);
         info.setText(all.isEmpty() ? "Noch keine Musik. Lade Dateien über „WLAN-Zugriff“ hoch."
-                : shown.isEmpty() ? "Nichts gefunden." : "Lange drücken: zu einer Playlist hinzufügen");
+                : shown.isEmpty() ? "Nichts gefunden." : "Lange drücken: zu einer Playlist hinzufügen oder löschen");
     }
 
     @Override public void onPlayerChanged() { adapter.notifyDataSetChanged(); }

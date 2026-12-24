@@ -50,7 +50,7 @@ Empfohlene Formate: MP3, AAC/M4A, FLAC, OGG Vorbis; Video als MP4 mit H.264 und 
 - Eigener Ordner `PocketMusic` mit `Music` und `Videos`, auf der microSD, falls beschreibbar, sonst intern.
 - Auf der microSD ist seit Android 4.4 nur `Android/data/de.pocketmusic.app/files` beschreibbar. Beim Deinstallieren löscht Android diesen Ordner. Die App prüft Schreibbarkeit durch Anlegen einer Testdatei und verlässt sich nicht auf den Pfad.
 - FAT32 erlaubt höchstens 4 GB pro Datei. Ein Schreibfehler deswegen muss als verständliche Meldung erscheinen.
-- Die App listet nur Dateien aus diesem Ordner. Löschen ist nur dort möglich.
+- Die App listet nur Dateien aus diesem Ordner. Löschen ist nur dort möglich, im Browser und in der App (Titel oder Video lange drücken, oder in „Läuft gerade“), immer mit Rückfrage.
 
 ## 6. Webserver
 

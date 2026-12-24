@@ -181,6 +181,28 @@ public class AppTest {
         assertFalse(Player.get().isPlaying());
     }
 
+    @Test
+    public void deleteInApp() throws Exception {
+        for (String n : new String[]{"Eins.mp3", "Zwei.mp3"})
+            assertEquals("201", call("PUT", "/api/upload?name=" + n, WebServer.get().pin(), new byte[1000])[0]);
+        java.util.List<Library.Track> l = Library.get().list(false);
+        Library.Track t = l.get(0);
+        Playlists.Playlist fav = Playlists.get().find(Playlists.FAVORITES);
+        Playlists.get().add(fav, t.rel);
+        Player.get().playList(l, 0);
+        Dialogs.delete(Robolectric.buildActivity(MusicActivity.class).setup().get(), t);
+        assertTrue(t.file.exists()); // erst nach der Rückfrage
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+        for (int i = 0; i < 200 && !Playlists.get().tracks(fav).isEmpty() | t.file.exists(); i++) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            Thread.sleep(10);
+        }
+        assertFalse(t.file.exists());
+        assertEquals(1, Library.get().count(false));
+        assertEquals("Zwei.mp3", Player.get().current().name);
+        assertTrue(Playlists.get().tracks(fav).isEmpty());
+    }
+
     private JSONObject download(String url) throws Exception {
         assertEquals("201", call("POST", "/api/download?url=" + java.net.URLEncoder.encode(url, "UTF-8"))[0]);
         for (int i = 0; i < 500; i++) {

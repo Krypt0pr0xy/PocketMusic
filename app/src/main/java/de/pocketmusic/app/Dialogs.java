@@ -41,6 +41,27 @@ final class Dialogs {
         });
     }
 
+    /** Nach langem Drücken auf einen Titel in der Musikliste */
+    static void track(final Activity a, final Library.Track t) {
+        new AlertDialog.Builder(a).setTitle(t.display())
+                .setItems(new String[]{"Zu Playlist hinzufügen", "Löschen"}, (d, i) -> {
+                    if (i == 0) addToPlaylist(a, t);
+                    else delete(a, t);
+                }).show();
+    }
+
+    static void delete(final Activity a, final Library.Track t) {
+        confirm(a, "„" + t.display() + "“ endgültig löschen?", "Löschen", () -> new Thread(() -> {
+            boolean ok = false;
+            try {
+                ok = Library.get().delete(t);
+            } catch (Exception e) {
+                android.util.Log.w("PocketMusic", "Löschen fehlgeschlagen", e);
+            }
+            if (!ok) Ui.toast(a, "Die Datei lässt sich nicht löschen.");
+        }, "delete").start());
+    }
+
     static void addToPlaylist(final Activity a, final Library.Track t) {
         final List<Playlists.Playlist> all = Playlists.get().all();
         String[] names = new String[all.size() + 1];

@@ -42,6 +42,10 @@ public final class VideosActivity extends BaseActivity {
         };
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> startActivity(VideoActivity.intent(this, adapter.items.get(i))));
+        list.setOnItemLongClickListener((p, v, i, id) -> {
+            Dialogs.delete(this, adapter.items.get(i));
+            return true;
+        });
     }
 
     private Bitmap thumb(final Track t) {
@@ -65,6 +69,6 @@ public final class VideosActivity extends BaseActivity {
         Track last = Library.get().byRel(VideoStore.last());
         if (last != null && l.remove(last)) l.add(0, last);
         adapter.set(l);
-        info.setText(l.isEmpty() ? "Noch keine Videos. Lade Dateien über „WLAN-Zugriff“ hoch." : "Zuletzt gesehen steht oben");
+        info.setText(l.isEmpty() ? "Noch keine Videos. Lade Dateien über „WLAN-Zugriff“ hoch." : "Zuletzt gesehen steht oben. Lange drücken: löschen");
     }
 }
