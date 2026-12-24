@@ -246,6 +246,30 @@ public class AppTest {
     }
 
     @Test
+    public void archive() throws Exception {
+        assertNull(Archive.query(" -\" ", false));
+        assertTrue(Archive.query("Jazz\" OR x", true).startsWith("(title:\"jazz\" OR creator:\"jazz\" OR subject:\"jazz\") AND (title:\"or\""));
+        assertEquals("CC BY-NC", Archive.license("http://creativecommons.org/licenses/by-nc/3.0/"));
+        assertEquals("Gemeinfrei", Archive.license("http://creativecommons.org/publicdomain/mark/1.0/"));
+        java.util.List<Archive.Entry> l = Archive.files("i d", new JSONObject("{\"files\":[{\"name\":\"d/B song.flac\",\"source\":\"original\",\"title\":\"B\",\"track\":\"2/9\",\"length\":\"01:05\"},{\"name\":\"d/B song.mp3\",\"source\":\"derivative\",\"original\":\"d/B song.flac\",\"size\":\"500\"},{\"name\":\"d/B song_64kb.mp3\",\"source\":\"derivative\",\"original\":\"d/B song.flac\",\"size\":\"50\"},{\"name\":\"a.ogg\",\"source\":\"original\",\"track\":\"1\",\"size\":\"7\",\"length\":\"9.8\"},{\"name\":\"x.mp3\",\"source\":\"original\",\"private\":\"true\"},{\"name\":\"x.png\",\"source\":\"original\"},{\"name\":\"f.avi\",\"source\":\"original\"},{\"name\":\"f.mp4\",\"source\":\"derivative\",\"original\":\"f.avi\"}]}"));
+        assertEquals(3, l.size());
+        assertEquals("https://archive.org/download/i%20d/a.ogg", l.get(0).url);
+        assertEquals("https://archive.org/download/i%20d/d/B%20song.mp3", l.get(1).url);
+        assertEquals("B", l.get(1).title);
+        assertEquals(65, l.get(1).dur);
+        assertTrue(l.get(2).url.endsWith("f.mp4"));
+        shot(SearchActivity.class);
+        if (System.getenv("LIVE") == null) return;
+        JSONArray hits = new JSONArray(call("GET", "/api/search?q=proleter+curses&type=audio")[1]);
+        assertEquals("DWK123", hits.getJSONObject(0).getString("id"));
+        JSONArray files = new JSONArray(call("GET", "/api/search/item?id=DWK123")[1]);
+        assertEquals("April Showers", files.getJSONObject(0).getString("title"));
+        JSONObject d = download(files.getJSONObject(0).getString("url"));
+        assertEquals("done", d.getString("state"));
+        assertEquals(files.getJSONObject(0).getLong("size"), d.getLong("got"));
+    }
+
+    @Test
     public void themes() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
         for (String s : Theme.STYLES) {

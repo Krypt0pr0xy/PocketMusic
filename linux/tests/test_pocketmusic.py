@@ -15,10 +15,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from pocketmusic import resources  # noqa: E402
+from pocketmusic import archive, resources  # noqa: E402
 from pocketmusic.library import Library, clean, kind  # noqa: E402
 from pocketmusic.player import Player  # noqa: E402
 from pocketmusic.server import Server  # noqa: E402
+
+SAMPLE = """{"files":[{"name":"d/B song.flac","source":"original","title":"B","track":"2/9","length":"01:05"},
+{"name":"d/B song.mp3","source":"derivative","original":"d/B song.flac","size":"500"},
+{"name":"d/B song_64kb.mp3","source":"derivative","original":"d/B song.flac","size":"50"},
+{"name":"a.ogg","source":"original","track":"1","size":"7","length":"9.8"},
+{"name":"x.mp3","source":"original","private":"true"},
+{"name":"x.png","source":"original"},
+{"name":"f.avi","source":"original"},
+{"name":"f.mp4","source":"derivative","original":"f.avi"}]}"""
 
 
 class Base(unittest.TestCase):
@@ -156,6 +165,14 @@ class ApiTest(Base):
         self.assertEqual(400, self.call("POST", "api/download?url=" + quote("file:///etc/passwd", safe=""))[0])
         self.assertEqual(204, self.call("DELETE", f"api/download?id={d['id']}")[0])
         self.assertEqual(404, self.call("DELETE", f"api/download?id={d['id']}")[0])
+
+    def test_archive(self):
+        self.assertIsNone(archive.query(' -" ', False))
+        self.assertIn('(title:"or"', archive.query('Jazz" OR x', True))
+        self.assertEqual("CC BY-NC", archive.license_name("http://creativecommons.org/licenses/by-nc/3.0/"))
+        files = archive.files("i d", json.loads(SAMPLE))
+        self.assertEqual(["a.ogg", "d/B%20song.mp3", "f.mp4"], [f["url"].split("i%20d/")[1] for f in files])
+        self.assertEqual(("B", 65, 500), (files[1]["title"], files[1]["dur"], files[1]["size"]))
 
     def test_names_and_themes(self):
         self.assertEqual("b.mp3", clean("C:\\x\\b?.mp3"))

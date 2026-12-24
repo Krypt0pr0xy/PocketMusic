@@ -26,8 +26,14 @@ public final class MainActivity extends BaseActivity {
         playlists = fill(tile(PlaylistsActivity.class));
         wifi = Ui.button(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class));
         add(wifi);
-        add(Ui.row(this, Ui.button(this, "Link laden", false, v -> open(DownloadActivity.class)),
-                Ui.button(this, "Einstellungen", false, v -> open(SettingsActivity.class))));
+        Button[] more = {Ui.button(this, "Freie Musik", false, v -> open(SearchActivity.class)),
+                Ui.button(this, "Link laden", false, v -> open(DownloadActivity.class)),
+                Ui.button(this, "Einstellungen", false, v -> open(SettingsActivity.class))};
+        for (Button x : more) {
+            x.setTextSize(14);
+            x.setSingleLine(true);
+        }
+        add(Ui.row(this, more));
 
         LinearLayout mini = new LinearLayout(this);
         mini.setGravity(Gravity.CENTER_VERTICAL);

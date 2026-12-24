@@ -185,7 +185,7 @@ final class Downloader {
         i.state = ERROR;
     }
 
-    private static HttpURLConnection open(String link) throws IOException {
+    static HttpURLConnection open(String link) throws IOException {
         URL u = new URL(link);
         for (int hop = 0; hop < 8; hop++) { // Android folgt Weiterleitungen von http zu https nicht selbst
             if (!u.getProtocol().equals("http") && !u.getProtocol().equals("https"))

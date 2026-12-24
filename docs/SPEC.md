@@ -30,6 +30,7 @@ Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton
 7. **WLAN-Zugriff:** Ein/Aus, Adresse, PIN, Taste „Neue PIN“.
 8. **Einstellungen:** Design, Helligkeit, automatische Update-Suche, Update-Suche von Hand, Android-Einstellungen.
 9. **Link laden:** Link einfügen oder aus dem Browser teilen, Liste mit Fortschritt. Geladen werden direkte Dateilinks, in Seiten eingebettete Dateien und die neueste Folge eines Podcast-Feeds. Portale mit eigenem Player (YouTube, Spotify) gehen nicht.
+10. **Freie Musik:** Suche im Internet Archive, nur Werke mit Creative-Commons-Lizenz oder gemeinfreie. Dateien einzeln oder zusammen laden.
 
 ## 4. Wiedergabe
 
@@ -81,6 +82,8 @@ Antworten sind JSON in UTF-8, außer bei `GET /`. Zeiten in Sekunden, Größen i
 | `PUT /api/upload?name=…` | Hochladen, Dateiinhalt als Body | 201, leeres Objekt `{}` |
 | `DELETE /api/files?id=…` | Datei löschen | 204 |
 | `POST /api/download?url=…` | Link laden, Fortschritt steht unter `downloads` im Status | 201 |
+| `GET /api/search?q=…&type=audio` | Freie Musik (`audio`) oder Videos (`video`) im Internet Archive suchen: `[{id,title,creator,license}]` | 200 |
+| `GET /api/search/item?id=…` | Dateien eines Fundes: `[{title,url,size,dur}]`, laden über `/api/download` | 200 |
 | `DELETE /api/download?id=…` | Download abbrechen oder ausblenden | 204 |
 
 **Status**

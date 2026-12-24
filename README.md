@@ -14,6 +14,7 @@ Macht aus einem Samsung Galaxy S3 (GT-I9300, LineageOS mit Android 7.1.2) einen 
 1. APK installieren („Unbekannte Quellen“ erlauben) und öffnen.
 2. „WLAN-Zugriff“ einschalten, die angezeigte Adresse am PC im Browser öffnen und die PIN eingeben.
 3. Musik und Videos hochladen, abspielen und steuern.
+4. Unter „Freie Musik“ im Internet Archive suchen und direkt laden oder unter „Link laden“ einen Link einfügen.
 
 Liegt der Ordner auf der microSD, löscht Android ihn beim Deinstallieren der App. Updates behalten alle Dateien.
 

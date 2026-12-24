@@ -307,6 +307,10 @@ final class WebServer {
                 upload(r, in);
                 sendJson(out, 201, "{}");
                 break;
+            case "GET /api/search":
+            case "GET /api/search/item":
+                sendJson(out, 200, search(r));
+                break;
             case "POST /api/download":
                 if (!Downloader.get().add(r.query.get("url"))) throw new HttpError(400, "Das ist kein Link. Er muss mit http:// oder https:// beginnen.");
                 sendJson(out, 201, "{}");
@@ -438,6 +442,22 @@ final class WebServer {
         });
     }
 
+    private static String search(Request r) throws HttpError, JSONException {
+        JSONArray a = new JSONArray();
+        try {
+            if (r.path.endsWith("/item")) {
+                String id = r.query.get("id");
+                if (id == null) throw new HttpError(400, "Kennung fehlt.");
+                for (Archive.Entry e : Archive.files(id)) a.put(e.json());
+            } else {
+                for (Archive.Hit h : Archive.search(r.query.get("q"), "video".equals(r.query.get("type")))) a.put(h.json());
+            }
+        } catch (IOException e) {
+            throw new HttpError(502, "Das Internet Archive ist nicht erreichbar.");
+        }
+        return a.toString();
+    }
+
     // ---- Upload
 
     private void upload(Request r, InputStream in) throws IOException, HttpError {
@@ -505,6 +525,7 @@ final class WebServer {
             case 411: return "Length Required";
             case 415: return "Unsupported Media Type";
             case 429: return "Too Many Requests";
+            case 502: return "Bad Gateway";
             case 507: return "Insufficient Storage";
             default: return "Internal Server Error";
         }

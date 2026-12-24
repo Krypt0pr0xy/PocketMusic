@@ -26,6 +26,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .name{overflow-wrap:anywhere}
 input[type=range]{width:100%;accent-color:var(--accent)}
 input[type=search]{font:inherit;padding:9px;border-radius:var(--r);border:1px solid var(--dim);background:var(--bg);color:inherit;width:100%;margin-bottom:12px}
+select{font:inherit;color:inherit;background:var(--btn2);border:1px solid var(--line);border-radius:var(--r);padding:9px;min-height:44px}
+#freeList ul{width:100%;padding-left:16px}
+#freeList>li{flex-wrap:wrap}
 input[type=password]{font:inherit;padding:9px;border-radius:var(--r);border:1px solid var(--dim);background:var(--bg);color:inherit;width:130px}
 #drop{border:2px dashed var(--dim);border-radius:var(--r);padding:24px;text-align:center}
 #drop.over{border-color:var(--accent);background:var(--btn2)}
@@ -83,6 +86,17 @@ progress{width:100%;accent-color:var(--accent)}
   <ul id="downloads"></ul>
 </section>
 
+<section id="free">
+  <h2>Freie Musik suchen</h2>
+  <form class="row" id="freeForm">
+    <input type="search" class="grow" id="freeText" placeholder="Titel, Künstler oder Stil" aria-label="Freie Musik suchen" style="margin:0">
+    <select id="freeType" aria-label="Art"><option value="audio">Musik</option><option value="video">Videos</option></select>
+    <button class="main">Suchen</button>
+  </form>
+  <p class="muted" id="freeInfo" style="margin:8px 0">Durchsucht das Internet Archive nach Werken mit freier Lizenz. Bekannte Chart-Musik ist dort nicht dabei.</p>
+  <ul id="freeList"></ul>
+</section>
+
 <section>
   <div class="row" style="margin-bottom:12px">
     <h2 class="grow" style="margin:0" id="where">Auf dem Handy</h2>
@@ -114,7 +128,7 @@ function applyTheme(t) {
 applyTheme(/*THEME*/null);
 /* Linux-Version: der Server setzt hier true ein */
 const PC = /*PC*/false;
-if (PC) { $('app').append($('drop').parentNode); $('where').textContent = 'Auf diesem PC'; document.querySelector('#drop p').textContent = 'Musik oder Videos hierher ziehen, um sie in deine Sammlung zu kopieren'; }
+if (PC) { $('app').append($('drop').parentNode, $('free')); $('where').textContent = 'Auf diesem PC'; document.querySelector('#drop p').textContent = 'Musik oder Videos hierher ziehen, um sie in deine Sammlung zu kopieren'; }
 const demo = !/^https?:$/.test(location.protocol) || location.search === '?demo';
 let pin = sessionStorage.getItem('pin') || '', filter = 'audio', files = [], timer, dragging = null, free = Infinity;
 
@@ -192,7 +206,7 @@ function draw() {
       }));
     return li;
   }));
-  if (!$('files').children.length) $('files').innerHTML = '<li class="muted">' + ($('search').value.trim() ? 'Nichts gefunden.' : 'Noch keine Dateien. Lade oben welche hoch.') + '</li>';
+  if (!$('files').children.length) $('files').innerHTML = '<li class="muted">' + ($('search').value.trim() ? 'Nichts gefunden.' : 'Noch keine Dateien vorhanden.') + '</li>';
 }
 
 let finished = null, downloadKey = '';
@@ -219,6 +233,46 @@ $('linkForm').onsubmit = async e => {
   e.preventDefault();
   if (demo) return say('In der Demo wird nichts geladen.');
   try { await api('POST', '/api/download', {url: $('link').value}); $('link').value = ''; say(); await refresh(); } catch (x) { fail(x); }
+};
+
+function row(title, sub, ...buttons) {
+  const li = document.createElement('li'), d = document.createElement('div'), m = document.createElement('div');
+  d.className = 'grow name'; d.textContent = title; m.className = 'muted'; m.textContent = sub; d.append(m); li.append(d, ...buttons);
+  return li;
+}
+async function loadLinks(list, b) {
+  b.disabled = true;
+  try { for (const f of list) await api('POST', '/api/download', {url: f.url}); b.textContent = 'Wird geladen'; say(); await refresh(); }
+  catch (e) { b.disabled = false; fail(e); }
+}
+async function showItem(hit, li, b) {
+  const old = li.querySelector('ul');
+  if (old) { old.remove(); b.textContent = 'Anzeigen'; return; }
+  b.disabled = true;
+  try {
+    const list = await api('GET', '/api/search/item', {id: hit.id}), ul = document.createElement('ul');
+    if (!list.length) ul.append(row('Keine passenden Dateien', ''));
+    if (list.length > 1) { const all = button('Alle laden', 'Alle Dateien laden', () => loadLinks(list, all)); ul.append(row(list.length + ' Dateien', size(list.reduce((n, f) => n + Math.max(0, f.size), 0)), all)); }
+    for (const f of list) { const x = button('Laden', f.title + ' laden', () => loadLinks([f], x)); ul.append(row(f.title, [f.dur ? time(f.dur) : '', f.size > 0 ? size(f.size) : ''].filter(Boolean).join('  ·  '), x)); }
+    li.append(ul); b.textContent = 'Schließen'; say();
+  } catch (e) { fail(e); }
+  b.disabled = false;
+}
+let searchNo = 0;
+$('freeForm').onsubmit = async e => {
+  e.preventDefault();
+  if (demo) return say('In der Demo wird nichts gesucht.');
+  const no = ++searchNo;
+  $('freeInfo').textContent = 'Sucht …'; $('freeList').replaceChildren();
+  try {
+    const hits = await api('GET', '/api/search', {q: $('freeText').value, type: $('freeType').value});
+    if (no !== searchNo) return;
+    $('freeInfo').textContent = hits.length ? hits.length + ' Treffer' : 'Nichts gefunden.';
+    $('freeList').replaceChildren(...hits.map(h => {
+      const b = button('Anzeigen', h.title + ' anzeigen', () => showItem(h, li, b)), li = row(h.title, [h.creator, h.license].filter(Boolean).join('  ·  '), b);
+      return li;
+    }));
+  } catch (x) { if (no === searchNo) $('freeInfo').textContent = 'Suche fehlgeschlagen.'; fail(x); }
 };
 
 let queue = Promise.resolve();

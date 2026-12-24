@@ -6,7 +6,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import library, resources
+from . import archive, library, resources
 from .downloader import Downloader
 from .player import PlayerError
 
@@ -66,6 +66,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, page.encode(), "text/html; charset=utf-8")
             route = {"GET /api/status": self.status, "GET /api/files": self.files, "POST /api/control": self.control,
                      "DELETE /api/files": self.delete, "PUT /api/upload": self.upload,
+                     "GET /api/search": self.search, "GET /api/search/item": self.search,
                      "POST /api/download": self.download, "DELETE /api/download": self.cancel}.get(f"{self.command} {u.path}")
             if not u.path.startswith("/api/"):
                 raise HttpError(404, "Adresse unbekannt.")
@@ -142,6 +143,18 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             raise HttpError(500, f"Die Datei lässt sich nicht in den Papierkorb legen: {e}") from None
         self._send(204)
+
+    def search(self):
+        try:
+            if urlsplit(self.path).path.endswith("/item"):
+                if not self.q.get("id"):
+                    raise HttpError(400, "Kennung fehlt.")
+                r = archive.files(self.q["id"])
+            else:
+                r = archive.search(self.q.get("q"), self.q.get("type") == "video")
+        except (OSError, ValueError, KeyError):
+            raise HttpError(502, "Das Internet Archive ist nicht erreichbar.") from None
+        self._json(200, r)
 
     def download(self):
         if not self.server.downloads.add(self.q.get("url")):
