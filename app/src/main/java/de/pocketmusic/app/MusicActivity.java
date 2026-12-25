@@ -40,7 +40,7 @@ public final class MusicActivity extends BaseActivity {
     private ListView list, groupList;
     private GridView grid;
     private TextView info;
-    private View sort, add;
+    private View sort, add, clean;
     private Map<String, Track> samples = new java.util.HashMap<>();
     private int shown = -1;
 
@@ -60,6 +60,7 @@ public final class MusicActivity extends BaseActivity {
                 Ui.hideKeyboard(search);
             } else if (search.requestFocus()) Ui.showKeyboard(search);
         });
+        clean = action(R.drawable.ic_magic, "Lieder automatisch ordnen", v -> open(SortActivity.class));
         sort = action(R.drawable.ic_sort, "Sortieren", v -> new AlertDialog.Builder(this).setTitle("Titel sortieren")
                 .setSingleChoiceItems(Lists.SORTS, Lists.sortMode(this), (d, i) -> {
                     Lists.setSortMode(this, i);
@@ -171,6 +172,7 @@ public final class MusicActivity extends BaseActivity {
         groupList.setVisibility(songs || tab == ALBUMS ? View.GONE : View.VISIBLE);
         grid.setVisibility(tab == ALBUMS ? View.VISIBLE : View.GONE);
         sort.setVisibility(tab == TITLES ? View.VISIBLE : View.GONE);
+        clean.setVisibility(tab == TITLES || tab == ARTISTS || tab == ALBUMS || tab == FOLDERS ? View.VISIBLE : View.GONE);
         add.setVisibility(tab == PLAYLISTS ? View.VISIBLE : View.GONE);
         if (songs) {
             List<Track> l = new ArrayList<>();

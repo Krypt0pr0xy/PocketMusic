@@ -22,6 +22,8 @@ Der Gastgeber kann die Gäste abstimmen lassen, was als Nächstes kommt, und im 
 
 **Musik übernehmen:** „Importieren“ → „Musik auf dem Handy finden“ zeigt alles, was schon auf dem Handy liegt, zum Sortieren und Auswählen.
 
+**Lieder sortieren:** Bibliothek → Sternsymbol. Fasst alle Lieder eines Interpreten zusammen, auch bei Namen wie „acdcVEVO“, holt Alben und Cover und legt die Dateien in Ordner.
+
 **Mit dem PC abgleichen:** Am Handy „WLAN-Zugriff“ einschalten, in der Linux-Version unter „Mit dem Handy abgleichen“ Adresse und PIN eingeben. Danach lässt sich ein Lied auch auf dem anderen Gerät an derselben Stelle weiterhören.
 
 **Teilen:** Lieder lange drücken → „Aktionen“ → „Teilen“, Playlists über das Symbol oben rechts.

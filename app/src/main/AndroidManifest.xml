@@ -105,6 +105,7 @@
                 <data android:scheme="pocketmusic" android:host="p" />
             </intent-filter>
         </activity>
+        <activity android:name=".SortActivity" android:screenOrientation="portrait" />
         <activity android:name=".GroupActivity" android:screenOrientation="portrait" />
         <activity android:name=".QueueActivity" android:screenOrientation="portrait" />
         <activity android:name=".EqualizerActivity" android:screenOrientation="portrait" />

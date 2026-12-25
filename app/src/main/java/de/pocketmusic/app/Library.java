@@ -56,6 +56,8 @@ final class Library {
         /** Aufgelöste Adresse, wenn url nur eine Seite nennt (SRF) */
         volatile String stream;
         volatile String title = "", artist = "", album = "";
+        /** Stil, z. B. Rock, oder leer */
+        volatile String genre = "";
         volatile int dur, no;
         volatile boolean meta;
 
@@ -229,17 +231,95 @@ final class Library {
         t.artist = own == null ? m[3] : own[1];
         t.album = own == null ? m[5] : own[2];
         t.dur = parse(m[4]);
-        t.no = parse(m[6]);
+        t.no = own != null && own.length > 4 && parse(own[4]) > 0 ? parse(own[4]) : parse(m[6]);
+        t.genre = own != null && own.length > 3 && !own[3].isEmpty() ? own[3] : m.length > 7 ? m[7] : "";
         t.meta = true;
     }
 
     /** Eigene Angaben; die Datei selbst bleibt unverändert. */
-    void edit(Track t, String title, String artist, String album) {
-        Edits.put(t.rel, clean(title), clean(artist), clean(album));
+    void edit(Track t, String title, String artist, String album) { edit(t, title, artist, album, "", 0); }
+
+    /** genre leer und no 0: bleiben, wie sie sind */
+    void edit(Track t, String title, String artist, String album, String genre, int no) {
+        String[] own = Edits.get(t.rel);
+        String g = !genre.isEmpty() ? clean(genre) : own != null && own.length > 3 ? own[3] : "";
+        int n = no > 0 ? no : own != null && own.length > 4 ? parse(own[4]) : 0;
+        Edits.put(t.rel, clean(title), clean(artist), clean(album), g, n);
         t.title = clean(title);
         t.artist = clean(artist);
         t.album = clean(album);
+        if (!g.isEmpty()) t.genre = g;
+        if (n > 0) t.no = n;
         notifyChanged();
+    }
+
+    /** Setzt frühere eigene Angaben wieder ein, null = die aus der Datei */
+    void restore(Track t, String[] own) {
+        Edits.restore(t.rel, own);
+        String[] m;
+        synchronized (this) {
+            m = metaCache.get(t.rel);
+        }
+        if (m != null) fill(t, m);
+        notifyChanged();
+    }
+
+    /**
+     * Legt Lieder in andere Unterordner von „Music“. Eigene Angaben, Cover, Playlists, Zählung und Wiedergabe ziehen mit um.
+     * Liefert alte und neue Pfade der Lieder, die umgezogen sind. Nicht im Hauptthread aufrufen.
+     */
+    Map<String, String> move(Map<Track, String> todo) {
+        final Map<String, Track> moved = new HashMap<>();
+        Map<String, String> rels = new HashMap<>();
+        java.util.Set<File> left = new java.util.HashSet<>();
+        for (Map.Entry<Track, String> e : todo.entrySet()) {
+            Track t = e.getKey();
+            if (t.file == null || t.video || byId(t.id) != t) continue;
+            File dir = e.getValue().isEmpty() ? dir(false) : new File(dir(false), e.getValue()), to;
+            dir.mkdirs();
+            synchronized (storeLock) {
+                to = unique(dir, t.name);
+                if (!t.file.renameTo(to)) continue;
+            }
+            for (String x : SIDE) {
+                File s = side(t, x);
+                String n = to.getName();
+                if (s != null) s.renameTo(new File(dir, n.substring(0, n.lastIndexOf('.')) + "." + x));
+            }
+            String rel = "Music/" + (e.getValue().isEmpty() ? "" : e.getValue() + "/") + to.getName();
+            Track n = new Track(rel, to, false);
+            Edits.move(t, n);
+            Stats.move(t.rel, rel);
+            VideoStore.move(t.rel, rel);
+            synchronized (this) {
+                String[] m = metaCache.remove(t.rel);
+                if (m != null) metaCache.put(rel, m);
+                if (m != null && m[0].equals(String.valueOf(n.modified))) fill(n, m);
+                byId.remove(t.id);
+                byId.put(n.id, n);
+            }
+            moved.put(t.rel, n);
+            rels.put(t.rel, rel);
+            left.add(t.file.getParentFile());
+        }
+        for (File d : left) // leer gewordene Ordner
+            for (File f = d; !f.equals(dir(false)) && f.delete(); ) f = f.getParentFile();
+        if (moved.isEmpty()) return rels;
+        metaWorker.execute(() -> {
+            readMeta(); // falls Angaben noch fehlten
+            saveMeta();
+        });
+        try {
+            Ui.onMain(() -> {
+                Playlists.get().moved(rels);
+                Player.get().moved(moved);
+                return null;
+            });
+        } catch (Exception e) {
+            android.util.Log.e("PocketMusic", "Playlists nicht umgestellt", e);
+        }
+        notifyChanged();
+        return rels;
     }
 
     /** Musik ohne geladene Podcast-Folgen */
@@ -444,7 +524,7 @@ final class Library {
         int n = 0;
         for (Track t : todo) {
             if (!t.file.exists()) continue;
-            String[] m = {"" + t.modified, "" + t.size, "", "", "0", "", "0"};
+            String[] m = {"" + t.modified, "" + t.size, "", "", "0", "", "0", ""};
             MediaMetadataRetriever r = new MediaMetadataRetriever();
             try {
                 r.setDataSource(t.file.getAbsolutePath());
@@ -454,6 +534,7 @@ final class Library {
                 m[5] = clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM));
                 String no = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER);
                 m[6] = "" + parse(no == null ? null : no.split("/")[0]);
+                m[7] = genre(clean(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)));
             } catch (RuntimeException ignored) {
                 // unlesbare Datei: Dateiname genügt
             } finally {
@@ -474,6 +555,9 @@ final class Library {
         }
     }
 
+    /** Alte Dateien nennen nur eine Nummer wie „(17)“, die hilft nicht weiter. */
+    private static String genre(String s) { return s.matches("[()\\d\\s]*") ? "" : s; }
+
     static String clean(String s) {
         return s == null ? "" : s.replaceAll("[\\p{Cntrl}]+", " ").trim();
     }
@@ -492,7 +576,7 @@ final class Library {
             r = new BufferedReader(new InputStreamReader(new FileInputStream(cacheFile), UTF8));
             for (String line; (line = r.readLine()) != null; ) {
                 String[] f = line.split("\t", -1);
-                if (f.length == 8) metaCache.put(f[0], Arrays.copyOfRange(f, 1, 8));
+                if (f.length == 8 || f.length == 9) metaCache.put(f[0], Arrays.copyOfRange(f, 1, f.length));
             }
         } catch (IOException ignored) {
             // noch kein Zwischenspeicher

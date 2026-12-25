@@ -461,6 +461,24 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         changed();
     }
 
+    /** Dateien liegen jetzt woanders; was läuft, spielt ungestört weiter. */
+    void moved(java.util.Map<String, Track> to) {
+        boolean any = false;
+        for (List<Track> l : java.util.Arrays.asList(base, order)) {
+            for (int i = 0; i < l.size(); i++) {
+                Track t = to.get(l.get(i).rel);
+                if (t == null) continue;
+                l.set(i, t);
+                any = true;
+            }
+        }
+        if (!any) return;
+        dropNext();
+        artOf = null;
+        saveQueue();
+        changed();
+    }
+
     // ---- Video
 
     void setVideo(VideoTarget v) {

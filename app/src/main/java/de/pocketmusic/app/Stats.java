@@ -18,5 +18,9 @@ final class Stats {
         prefs.edit().putInt("n:" + rel, count(rel) + 1).putLong("t:" + rel, System.currentTimeMillis()).apply();
     }
 
+    static void move(String from, String to) {
+        if (count(from) > 0) prefs.edit().putInt("n:" + to, count(from)).putLong("t:" + to, last(from)).remove("n:" + from).remove("t:" + from).apply();
+    }
+
     static void forget(String rel) { prefs.edit().remove("n:" + rel).remove("t:" + rel).apply(); }
 }

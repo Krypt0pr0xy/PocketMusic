@@ -101,6 +101,20 @@ final class Playlists {
         else add(f, rel);
     }
 
+    /** Dateien liegen jetzt woanders: alter Pfad -> neuer */
+    void moved(java.util.Map<String, String> rels) {
+        boolean changed = false;
+        for (Playlist p : lists) {
+            for (int i = 0; i < p.items.size(); i++) {
+                String to = rels.get(p.items.get(i));
+                if (to == null) continue;
+                p.items.set(i, to);
+                changed = true;
+            }
+        }
+        if (changed) save();
+    }
+
     void forget(String rel) {
         boolean changed = false;
         for (Playlist p : lists) changed |= p.items.remove(rel);

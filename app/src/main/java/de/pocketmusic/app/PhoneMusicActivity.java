@@ -221,7 +221,7 @@ public final class PhoneMusicActivity extends BaseActivity {
         return how == 0 ? artist + "/" + part(s.album, "Ohne Album") : how == 1 ? artist : how == 2 ? part(s.folder, "") : "";
     }
 
-    private static String part(String s, String empty) {
+    static String part(String s, String empty) {
         s = WebServer.clean(s.replace('/', '-').replace('\\', '-').replace('.', ' ').trim());
         if (s.length() > 60) s = s.substring(0, Character.isHighSurrogate(s.charAt(59)) ? 59 : 60).trim();
         return s.isEmpty() || s.equals(Podcasts.DIR) ? empty : s;

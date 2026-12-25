@@ -1026,6 +1026,81 @@ public class AppTest {
         h.close();
     }
 
+    /** Umziehen in Ordner: Playlist, Zählung, Songtext und Wiedergabe bleiben, und alles lässt sich zurücknehmen. */
+    @Test
+    public void sortsIntoFolders() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(20000, 0));
+        Library lib = Library.get();
+        for (String n : new String[]{"Hells Bells", "Highway to Hell", "Thunderstruck"})
+            lib.store(n.startsWith("Th") ? "Alt" : "", "AC DC - " + n + ".mp3", new java.io.ByteArrayInputStream(new byte[900]), 900, x -> { });
+        lib.store("Rauschen.mp3", new java.io.ByteArrayInputStream(new byte[900]), 900, x -> { });
+        lib.scan();
+        until(() -> lib.list(false).get(0).meta && lib.list(false).get(3).meta);
+        lib.storeSide("AC DC - Hells Bells.lrc", new java.io.ByteArrayInputStream(new byte[9]), 9, x -> { });
+        for (Library.Track t : lib.songs()) if (!t.name.startsWith("R")) lib.edit(t, "AC/DC - " + t.display().substring(8), "acdcVEVO", "");
+        Library.Track bells = Lists.search("hells bells").get(0);
+        Playlists.Playlist p = Playlists.get().create("Hart");
+        Playlists.get().add(p, bells.rel);
+        Stats.played(bells.rel);
+        Covers.store(bells, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888));
+        Player.get().playList(lib.songs(), 0);
+        idle();
+        Sorter.prefs(app).edit().putBoolean("online", LIVE).commit();
+        SortActivity a = build(SortActivity.class).setup().get();
+        save(a);
+        Sorter.start(app, Sorter.plan(lib.songs()), Sorter.F_ARTIST, Sorter.A_ORIGINAL, LIVE, false);
+        until(() -> !Sorter.busy());
+        idle();
+        assertTrue(Sorter.state(), Sorter.state().startsWith("3 Lieder sortiert, 3 in Ordner gelegt."));
+        suffix = "-Fertig";
+        save(a);
+        suffix = "";
+        File dir = new File(lib.dir(false), "AC-DC");
+        assertEquals(4, dir.list().length); // drei Lieder und ein Songtext
+        assertFalse(new File(lib.dir(false), "Alt").exists());
+        assertEquals("AC/DC", Lists.title(Lists.groups("artist").get(0).getKey()));
+        assertEquals(3, Lists.tracks("artist:AC/DC").size());
+        Library.Track now = Playlists.get().tracks(p).get(0);
+        assertEquals("Hells Bells", now.display());
+        assertEquals("Music/AC-DC/AC DC - Hells Bells.mp3", now.rel);
+        assertEquals(1, Stats.count(now.rel));
+        assertTrue(Edits.cover(now).exists());
+        assertEquals(LIVE ? "Back In Black" : "", now.album);
+        assertTrue(Library.side(now, "lrc") != null);
+        assertTrue(Player.get().isPlaying());
+        assertEquals("AC/DC", Player.get().current().artist);
+        assertEquals("Music/AC-DC", Player.get().current().rel.substring(0, 11));
+        lib.scan();
+        assertEquals("AC/DC", lib.byId(now.id).artist);
+        if (LIVE) {
+            MusicActivity.tab = MusicActivity.ALBUMS;
+            Activity m = build(MusicActivity.class).setup().get();
+            for (int i = 0; i < 50; i++) { idle(); Thread.sleep(20); }
+            suffix = "-Sortiert";
+            save(m);
+            suffix = "";
+            MusicActivity.tab = 0;
+        }
+        Sorter.undo(app);
+        until(() -> !Sorter.busy());
+        idle();
+        assertEquals("[Music/AC DC - Hells Bells.mp3]", p.items.toString());
+        assertEquals("acdcVEVO", Playlists.get().tracks(p).get(0).artist);
+        assertFalse(dir.exists());
+        assertFalse(Sorter.canUndo(app));
+        // Neue Lieder von selbst
+        Sorter.prefs(app).edit().putBoolean("auto", true).putBoolean("online", false).putLong("since", 0).commit();
+        WebServer.get().stop();
+        idle();
+        Sorter.auto(app);
+        until(() -> !Sorter.busy());
+        assertEquals(4, dir.list().length);
+        Player.get().pause();
+    }
+
+    private static final boolean LIVE = System.getenv("LIVE") != null;
+
     private static void until(Callable<Boolean> c) throws Exception {
         for (int i = 0; i < 1500 && !c.call(); i++) {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));

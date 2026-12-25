@@ -41,7 +41,7 @@ public final class MainActivity extends BaseActivity {
         action(R.drawable.ic_settings, "Einstellungen", v -> open(SettingsActivity.class));
         wifi = Ui.chip(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class));
         wide(Ui.strip(this, 8, link("Podcasts", PodcastsActivity.class), link("Radio", RadioActivity.class), link("Videos", VideosActivity.class),
-                link("Importieren", ImportActivity.class), link("Downloads", DownloadActivity.class), wifi));
+                link("Importieren", ImportActivity.class), link("Lieder ordnen", SortActivity.class), link("Downloads", DownloadActivity.class), wifi));
         fromPc = add(Ui.button(this, "", true, v -> {
             if (Sync.takeOver()) NowPlayingActivity.open(this);
             else Ui.toast(this, "Dieses Lied ist noch nicht auf dem Handy. Es kommt mit dem nächsten Abgleich.");
@@ -79,6 +79,7 @@ public final class MainActivity extends BaseActivity {
         super.onResume();
         Updater.autoCheck(this);
         Podcasts.get().autoCheck();
+        Sorter.auto(this);
     }
 
     /** Bis Android 9 für den Ordner „PocketMusic“, ab Android 13 für die Benachrichtigung mit den Tasten. */

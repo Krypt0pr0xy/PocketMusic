@@ -30,5 +30,10 @@ final class VideoStore {
         }
     }
 
+    static void move(String from, String to) {
+        int p = position(from);
+        if (p > 0) prefs.edit().putInt("pos:" + to, p).remove("pos:" + from).apply();
+    }
+
     static void forget(String rel) { prefs.edit().remove("pos:" + rel).apply(); }
 }
