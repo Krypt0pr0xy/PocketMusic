@@ -26,12 +26,16 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,7 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @SuppressWarnings("deprecation")
 final class WebServer {
     static final int PORT = 8080;
-    private static final int MAX_CONNECTIONS = 8, TIMEOUT_MS = 30000, MAX_WRONG = 5, MAX_HEAD = 16384;
+    private static final int MAX_CONNECTIONS = 48, TIMEOUT_MS = 30000, MAX_WRONG = 5, MAX_HEAD = 16384;
     private static final long IDLE_MS = 15 * 60000L, LOCK_MS = 60000L;
     private static final WebServer INSTANCE = new WebServer();
 
@@ -61,7 +65,7 @@ final class WebServer {
     }
 
     private static final class Request {
-        String method, path;
+        String method, path, ip;
         final Map<String, String> query = new HashMap<>(), headers = new HashMap<>();
     }
 
@@ -82,14 +86,17 @@ final class WebServer {
         @Override
         public void run() {
             if (server == null) return;
-            if (uploads.get() == 0 && SystemClock.elapsedRealtime() - lastActivity > IDLE_MS) stop();
+            if (uploads.get() == 0 && !Party.get().active() && SystemClock.elapsedRealtime() - lastActivity > IDLE_MS) stop();
             else Ui.MAIN.postDelayed(this, 30000);
         }
     };
     private final BroadcastReceiver network = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
-            if (!wifiConnected()) stop();
+            if (!wifiConnected() && hotspot() == null) {
+                Party.get().stop();
+                stop();
+            }
             else changed(); // Adresse kann sich geändert haben
         }
     };
@@ -131,14 +138,28 @@ final class WebServer {
     /** null, solange keine Adresse bekannt ist */
     String address() {
         int ip = wifi().getConnectionInfo().getIpAddress();
-        return ip == 0 ? null : String.format(Locale.US, "http://%d.%d.%d.%d:%d",
-                ip & 255, ip >> 8 & 255, ip >> 16 & 255, ip >>> 24, PORT);
+        String s = ip == 0 ? hotspot() : String.format(Locale.US, "%d.%d.%d.%d", ip & 255, ip >> 8 & 255, ip >> 16 & 255, ip >>> 24);
+        return s == null ? null : "http://" + s + ":" + PORT;
+    }
+
+    /** Eigene Adresse, wenn dieses Handy selbst der Hotspot ist, sonst null */
+    private static String hotspot() {
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!n.getName().matches("(wlan|swlan|ap|softap|wifi_br|wigig|p2p).*") || !n.isUp()) continue;
+                for (InetAddress a : Collections.list(n.getInetAddresses()))
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) return a.getHostAddress();
+            }
+        } catch (IOException | RuntimeException e) {
+            Log.w("PocketMusic", "Netzwerke nicht lesbar", e);
+        }
+        return null;
     }
 
     /** Liefert eine Fehlermeldung oder null. */
     String start() {
         if (server != null) return null;
-        if (!wifiConnected()) return "Bitte zuerst mit einem WLAN verbinden.";
+        if (!wifiConnected() && hotspot() == null) return "Bitte zuerst mit einem WLAN verbinden oder den Hotspot einschalten.";
         final ServerSocket s;
         try {
             s = new ServerSocket();
@@ -211,6 +232,7 @@ final class WebServer {
             try {
                 Request r = read(in);
                 if (r == null) return;
+                r.ip = c.getInetAddress().getHostAddress();
                 unread = r.method.equals("PUT");
                 route(r, in, out);
                 return;
@@ -284,7 +306,11 @@ final class WebServer {
     private void route(Request r, InputStream in, OutputStream out) throws Exception {
         if (r.path.equals("/") && r.method.equals("GET")) {
             lastActivity = SystemClock.elapsedRealtime();
-            send(out, 200, "text/html; charset=utf-8", themed());
+            send(out, 200, "text/html; charset=utf-8", themed(page()));
+            return;
+        }
+        if (r.path.startsWith("/p/")) {
+            party(r, in, out);
             return;
         }
         if (r.path.startsWith("/download/") && r.method.equals("GET")) {
@@ -356,23 +382,25 @@ final class WebServer {
     }
 
     private synchronized byte[] page() throws IOException {
-        if (page == null) {
-            InputStream in = ctx.getAssets().open("web/index.html");
-            try {
-                ByteArrayOutputStream b = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-                page = b.toByteArray();
-            } finally {
-                Library.close(in);
-            }
-        }
+        if (page == null) page = asset("index.html");
         return page;
     }
 
+    private byte[] asset(String name) throws IOException {
+        InputStream in = ctx.getAssets().open("web/" + name);
+        try {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+            return b.toByteArray();
+        } finally {
+            Library.close(in);
+        }
+    }
+
     /** Die Seite trägt schon bei der PIN-Abfrage die Farben des Handys. */
-    private byte[] themed() throws Exception {
-        String s = new String(page(), Library.UTF8);
+    private byte[] themed(byte[] page) throws Exception {
+        String s = new String(page, Library.UTF8);
         return s.replace("/*THEME*/null", Theme.current(ctx).css().toString()).getBytes(Library.UTF8);
     }
 
@@ -521,12 +549,15 @@ final class WebServer {
         if (t == null || SystemClock.elapsedRealtime() > (long) t[1]) throw new HttpError(404, "Dieser Link ist abgelaufen.");
         Track track = (Track) t[0];
         if (!track.file.exists()) throw new HttpError(404, "Datei nicht gefunden.");
+        sendFile(track, "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename*=UTF-8''" + android.net.Uri.encode(track.name), out);
+    }
+
+    private void sendFile(Track track, String headers, OutputStream out) throws IOException {
         FileInputStream in = new FileInputStream(track.file);
         uploads.incrementAndGet(); // hält den Server wach
         try {
             out.write(("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-                    + "Content-Type: application/octet-stream\r\nContent-Length: " + track.file.length()
-                    + "\r\nContent-Disposition: attachment; filename*=UTF-8''" + android.net.Uri.encode(track.name) + "\r\n\r\n").getBytes(Library.UTF8));
+                    + headers + "\r\nContent-Length: " + track.file.length() + "\r\n\r\n").getBytes(Library.UTF8));
             byte[] b = new byte[65536];
             for (int n; (n = in.read(b)) > 0; lastActivity = SystemClock.elapsedRealtime()) out.write(b, 0, n);
             out.flush();
@@ -557,6 +588,87 @@ final class WebServer {
             throw new HttpError(502, "Das Internet Archive ist nicht erreichbar.");
         }
         return a.toString();
+    }
+
+    // ---- Gemeinsam hören: /p/<Code>/…, siehe Party
+
+    private void party(Request r, InputStream in, OutputStream out) throws Exception {
+        String[] p = r.path.split("/", 5);
+        if (p.length < 3) throw new HttpError(404, "Adresse unbekannt.");
+        Party party = Party.get();
+        int code = party.check(p[2], r.ip);
+        String what = r.method + " " + (p.length > 3 ? p[3] : ""), guest = r.query.get("guest"), name = r.query.get("name");
+        if (code != 0) {
+            String m = code == 410 ? "Diese Runde ist beendet." : code == 429 ? "Zu viele falsche Codes. Bitte eine Minute warten." : "Der Code stimmt nicht.";
+            if (!what.equals("GET ")) throw new HttpError(code, m);
+            send(out, code, "text/html; charset=utf-8", ("<!doctype html><meta name=viewport content='width=device-width'><title>PocketMusic</title><p style='font:18px sans-serif;margin:32px'>" + m).getBytes(Library.UTF8));
+            return;
+        }
+        lastActivity = SystemClock.elapsedRealtime();
+        switch (what) {
+            case "GET ":
+                send(out, 200, "text/html; charset=utf-8", themed(asset("party.html")));
+                break;
+            case "GET time":
+                sendJson(out, 200, "{\"t\":" + SystemClock.elapsedRealtime() + "}");
+                break;
+            case "GET state":
+                int rev = -1;
+                try {
+                    rev = Integer.parseInt(String.valueOf(r.query.get("rev")));
+                } catch (NumberFormatException ignored) {
+                    // sofort antworten
+                }
+                String s = party.state(rev, guest, name);
+                if (s == null) throw new HttpError(410, "Der Gastgeber hat die Runde beendet.");
+                sendJson(out, 200, s);
+                break;
+            case "GET leave":
+                party.left(guest);
+                sendJson(out, 200, "{}");
+                break;
+            case "GET songs":
+                sendJson(out, 200, party.songs());
+                break;
+            case "GET file":
+                Track t = p.length > 4 ? party.file(p[4]) : null;
+                if (t == null || !t.file.exists()) throw new HttpError(404, "Datei nicht gefunden.");
+                sendFile(t, "Content-Type: " + type(t.name), out);
+                break;
+            case "POST wish":
+                Track w = Library.get().byId(String.valueOf(r.query.get("id")));
+                if (w == null || w.video) throw new HttpError(404, "Datei nicht gefunden.");
+                if (!party.wish(w, name)) throw new HttpError(409, "Dieses Lied läuft oder steht schon an.");
+                sendJson(out, 201, "{}");
+                break;
+            case "PUT upload":
+                String file = clean(r.query.get("file"));
+                long size = Library.parse(r.headers.get("content-length"));
+                if (size <= 0 || !Boolean.FALSE.equals(Library.videoType(file))) throw new HttpError(415, "Das ist keine Musikdatei.");
+                uploads.incrementAndGet();
+                try {
+                    party.upload(file, in, size, name);
+                } catch (Library.StoreException e) {
+                    throw new HttpError(507, e.getMessage());
+                } finally {
+                    uploads.decrementAndGet();
+                }
+                sendJson(out, 201, "{}");
+                break;
+            default:
+                throw new HttpError(404, "Adresse unbekannt.");
+        }
+    }
+
+    private static String type(String name) {
+        switch (name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.US)) {
+            case "m4a": return "audio/mp4";
+            case "aac": return "audio/aac";
+            case "flac": return "audio/flac";
+            case "ogg": return "audio/ogg";
+            case "wav": return "audio/wav";
+            default: return "audio/mpeg";
+        }
     }
 
     // ---- Upload
@@ -627,6 +739,7 @@ final class WebServer {
             case 401: return "Unauthorized";
             case 404: return "Not Found";
             case 409: return "Conflict";
+            case 410: return "Gone";
             case 411: return "Length Required";
             case 415: return "Unsupported Media Type";
             case 429: return "Too Many Requests";

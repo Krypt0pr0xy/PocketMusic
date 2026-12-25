@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gemeinsam hören</title>
+<style>
+:root{--bg:#0e1116;--card:#161b22;--line:#2a333e;--text:#e6edf3;--dim:#8b96a3;--accent:#4fd1c5;--fill:#29726c;--on:#fff;--btn:#243447;--onbtn:#d6e6ff;--header:#0e1116;--onheader:#e6edf3;--bad:#ef6461;--r:12px;--head:sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:0 16px 40px}
+header{margin-bottom:16px;padding:14px 0;background:var(--header);color:var(--onheader);box-shadow:0 0 0 100vmax var(--header);clip-path:inset(0 -100vmax)}
+h1,h2{font-family:var(--head)}
+h1{font-size:22px;margin:0}
+h2{font-size:17px;margin:0 0 12px;overflow-wrap:anywhere}
+.muted{color:var(--dim);font-size:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:16px}
+button,.btn{display:block;width:100%;font:inherit;text-align:center;text-decoration:none;color:var(--onbtn);background:var(--btn);border:1px solid var(--line);border-radius:var(--r);padding:9px 14px;min-height:44px;margin-top:12px;cursor:pointer}
+button.main{background:var(--fill);color:var(--on);border-color:var(--fill)}
+button:focus-visible,input:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=text],input[type=search]{font:inherit;padding:9px;border-radius:var(--r);border:1px solid var(--dim);background:var(--bg);color:inherit;width:100%}
+input[type=range]{width:100%;accent-color:var(--accent)}
+ul{list-style:none;margin:0;padding:0}
+li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+li button{display:inline;width:auto;margin:0;float:right}
+li div{min-height:44px}
+#now{font-size:20px;text-align:center;margin:0}
+#artist,#info{text-align:center}
+#msg{min-height:24px;color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Gemeinsam hören</h1></header>
+<div id="msg" role="status"></div>
+
+<section id="start">
+  <label for="name">Dein Name</label>
+  <input type="text" id="name" maxlength="30" autocomplete="off">
+  <button class="main" id="go">Mithören</button>
+  <a class="btn" id="app" hidden>In der App öffnen (genauerer Takt)</a>
+</section>
+
+<div id="room" hidden>
+<section>
+  <h2 id="now"></h2>
+  <div id="artist" class="muted"></div>
+  <div id="info" class="muted"></div>
+  <button id="mute">Hier anhalten</button>
+  <label class="muted" for="ahead" id="aheadText" style="display:block;margin-top:12px"></label>
+  <input type="range" id="ahead" min="-400" max="400" step="20" value="0">
+</section>
+<section>
+  <h2>Lied hinzufügen</h2>
+  <input type="search" id="search" placeholder="Beim Gastgeber suchen" aria-label="Beim Gastgeber suchen">
+  <ul id="songs"></ul>
+  <button id="pick">Datei von diesem Gerät</button>
+  <input type="file" id="file" accept="audio/*" multiple hidden>
+  <div class="muted" id="sent" role="status"></div>
+</section>
+<section>
+  <h2>Als Nächstes</h2>
+  <ul id="queue"></ul>
+</section>
+</div>
+</main>
+<audio id="audio" preload="auto"></audio>
+
+<script>
+/* Seite für Gäste ohne App. Schnittstelle: siehe docs/SPEC.md, „Gemeinsam hören“ */
+const $ = id => document.getElementById(id), audio = $('audio');
+const theme = /*THEME*/null;
+if (theme) for (const p in theme) document.documentElement.style.setProperty(p, theme[p]);
+const base = location.pathname.replace(/\/$/, ''), guest = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) {} return null; };
+let state = null, clock = null, muted = false, over = false, all = [], loaded = '', jumped = 0, drift = 0, lead = 0;
+const blobs = {}, loading = {};
+
+$('name').value = store('name') || '';
+$('ahead').value = store('ahead') || 0;
+if (/Android/.test(navigator.userAgent)) {
+  $('app').hidden = false;
+  $('app').href = 'pocketmusic://p?host=' + location.host + '&code=' + base.split('/').pop();
+}
+const say = t => $('msg').textContent = t || '';
+const time = s => Math.floor(s / 60) + ':' + String(Math.floor(s) % 60).padStart(2, '0');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const who = () => 'guest=' + guest + '&name=' + encodeURIComponent($('name').value.trim());
+
+async function call(path, options) {
+  const r = await fetch(base + path, options);
+  if (r.ok) return r;
+  let m = 'Fehler ' + r.status;
+  try { m = (await r.json()).error || m; } catch (_) {}
+  const e = new Error(m);
+  e.end = r.status === 410 || r.status === 404 && path.startsWith('/state') || r.status === 429;
+  throw e;
+}
+
+/* Uhr des Gastgebers: die schnellste Messung zählt. Jede Anfrage baut erst eine Verbindung auf, darum drei Viertel. */
+async function measure() {
+  let best = 1e9, offset = 0;
+  for (let i = 0; i < 8; i++) {
+    const a = performance.now(), t = (await (await call('/time')).json()).t, took = performance.now() - a;
+    if (took < best) { best = took; offset = t - (a + took * 0.75); }
+  }
+  if (clock === null || best < 80) clock = offset;
+}
+
+async function load(id) {
+  if (!id || blobs[id] || loading[id]) return;
+  loading[id] = true;
+  try {
+    const b = await (await call('/file/' + id)).blob();
+    blobs[id] = URL.createObjectURL(b);
+  } catch (_) {} finally { delete loading[id]; }
+}
+const target = () => (state.pos + (state.playing ? (performance.now() + clock - state.at) * state.speed : 0) + +$('ahead').value) / 1000;
+
+function sync() {
+  if (!state || over) return;
+  const s = state, src = s.url || blobs[s.id];
+  $('now').textContent = s.title || (s.video ? 'Video' : 'Nichts ausgewählt');
+  $('artist').textContent = s.artist || '';
+  $('info').textContent = !s.id ? s.host : !src ? 'Lädt das Lied …' : (s.playing ? s.live ? 'Live' : time(Math.max(0, target())) + ' / ' + time(s.dur / 1000) : 'Angehalten') + '  ·  ' + s.host;
+  if (!src) { if (!audio.paused) audio.pause(); return; }
+  if (loaded !== s.id) { loaded = s.id; audio.src = src; drift = 0; jumped = 0; }
+  if (!s.playing || muted) { if (!audio.paused) audio.pause(); return; }
+  const play = () => audio.play().catch(e => { if (e.name === 'NotAllowedError') { muted = true; showMute(); } });
+  if (s.live) { if (audio.paused) play(); return; }
+  if (audio.readyState < 1 || audio.seeking) return;
+  const t = target(), now = performance.now();
+  if (t > audio.duration - 0.1) return;
+  if (audio.paused) {
+    audio.currentTime = Math.max(0, t + lead);
+    audio.playbackRate = s.speed;
+    jumped = now;
+    play();
+    return;
+  }
+  if (now - jumped < 500) return;
+  const d = audio.currentTime - t;
+  if (Math.abs(d) > 0.35) {
+    if (now - jumped < 2500) return;
+    // nächstes Mal um den gemessenen Verzug weiter springen
+    lead = Math.max(0, Math.min(1, lead - d));
+    if (Math.abs(d) > 2) lead = 0;
+    audio.currentTime = Math.max(0, t + lead);
+    jumped = now;
+    drift = 0;
+    return;
+  }
+  drift = drift * 0.6 + d * 0.4;
+  const rate = Math.abs(drift) < 0.012 ? s.speed : s.speed * (1 - Math.max(-0.04, Math.min(0.04, drift / 2.5)));
+  if (Math.abs(rate - audio.playbackRate) > 0.002) audio.playbackRate = rate;
+}
+
+function showQueue() {
+  $('queue').replaceChildren(...state.queue.map(q => {
+    const li = document.createElement('li'), m = document.createElement('div');
+    li.textContent = q.title;
+    m.className = 'muted';
+    m.style.minHeight = 0;
+    m.textContent = [q.artist, q.by && 'von ' + q.by].filter(Boolean).join('  ·  ');
+    li.append(m);
+    return li;
+  }));
+  if (!state.queue.length) $('queue').textContent = 'Die Warteschlange ist leer.';
+}
+function showSongs() {
+  const q = $('search').value.trim().toLowerCase();
+  const l = q ? all.filter(s => (s.title + '\n' + s.artist).toLowerCase().includes(q)).slice(0, 30) : [];
+  $('songs').replaceChildren(...l.map(s => {
+    const li = document.createElement('li'), b = document.createElement('button'), d = document.createElement('div');
+    b.textContent = 'Hinzufügen';
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await call('/wish?' + who() + '&id=' + s.id, {method: 'POST'}); b.textContent = 'Hinzugefügt'; }
+      catch (e) { b.disabled = false; $('sent').textContent = e instanceof TypeError ? 'Der Gastgeber antwortet nicht.' : e.message; }
+    };
+    d.textContent = s.title + (s.artist ? ' · ' + s.artist : '');
+    li.append(b, d);
+    return li;
+  }));
+  if (q && !l.length) $('songs').textContent = 'Nichts gefunden.';
+}
+function showMute() { $('mute').textContent = muted ? 'Weiterhören' : 'Hier anhalten'; }
+function showAhead() {
+  const v = +$('ahead').value;
+  $('aheadText').textContent = 'Abgleich für deinen Kopfhörer: ' + (v ? Math.abs(v) + ' ms ' + (v > 0 ? 'früher' : 'später') : 'aus');
+}
+
+async function talk() {
+  let rev = -1, measured = -1e9;
+  while (!over) {
+    try {
+      if (performance.now() - measured > 30000) { await measure(); measured = performance.now(); }
+      const s = await (await call('/state?rev=' + rev + '&' + who())).json();
+      rev = s.rev;
+      state = s;
+      say();
+      for (const id in blobs) if (id !== s.id && id !== s.next) { URL.revokeObjectURL(blobs[id]); delete blobs[id]; }
+      (async () => { if (!s.url) await load(s.id); sync(); await load(s.next); })();
+      showQueue();
+      sync();
+    } catch (e) {
+      if (e.end) { over = true; audio.pause(); $('room').hidden = true; say(e.message); return; }
+      say('Verbindung unterbrochen, versucht es weiter …');
+      await wait(1500);
+    }
+  }
+}
+
+$('go').onclick = () => {
+  store('name', $('name').value.trim());
+  // Ohne Tippen darf keine Webseite Ton abspielen: ein leiser Anfang schaltet das Abspielen frei
+  audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  audio.play().catch(() => {});
+  $('start').hidden = true;
+  $('room').hidden = false;
+  showAhead();
+  talk();
+  call('/songs').then(r => r.json()).then(l => { all = l; showSongs(); }).catch(() => {});
+  setInterval(sync, 200);
+};
+$('mute').onclick = () => { muted = !muted; showMute(); sync(); };
+$('ahead').oninput = () => { showAhead(); store('ahead', $('ahead').value); };
+$('search').oninput = showSongs;
+$('pick').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const files = [...$('file').files];
+  $('file').value = '';
+  for (const f of files) {
+    $('sent').textContent = f.name + ' wird gesendet …';
+    try { await call('/upload?' + who() + '&file=' + encodeURIComponent(f.name), {method: 'PUT', body: f}); $('sent').textContent = f.name + ' hinzugefügt.'; }
+    catch (e) { $('sent').textContent = f.name + ': ' + (e instanceof TypeError ? 'Übertragung abgebrochen.' : e.message); }
+  }
+};
+addEventListener('pagehide', () => { if (state && !over) fetch(base + '/leave?guest=' + guest, {keepalive: true}); });
+</script>
+</body>
+</html>

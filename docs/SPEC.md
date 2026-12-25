@@ -35,6 +35,7 @@ Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton
 12. **Podcasts:** Suche über Apple Podcasts oder Feed-Adresse, abonnieren, Folgen direkt hören oder laden. Auf Wunsch lädt die App neue Folgen beim Öffnen selbst (nur WLAN, höchstens alle 6 Stunden, höchstens drei je Podcast). Geladene Folgen liegen in `Music/Podcasts` und zählen nicht zu „Alle Titel“.
 13. **Importieren:** kopiert Dateien oder ganze Ordner vom Handy über die Android-Dateiauswahl, ohne Berechtigung.
 14. **Songtext und Untertitel:** `.lrc` neben der Musikdatei, `.srt` oder `.vtt` neben dem Video, jeweils mit gleichem Namen. Songtexte holt die App auf Knopfdruck auch von lrclib.net.
+15. **Gemeinsam hören:** Runde starten (QR-Code, Code, Gäste) oder suchen und beitreten. Gäste sehen Titel und Warteschlange, geben Lieder dazu und gleichen den Ton für Bluetooth-Kopfhörer ab.
 
 Dazu ein Widget für den Startbildschirm. Bearbeitete Angaben und Cover speichert die App bei sich, die Dateien bleiben unverändert.
 
@@ -68,12 +69,13 @@ Empfohlene Formate: MP3, AAC/M4A, FLAC, OGG Vorbis; Video als MP4 mit H.264 und 
 - Läuft im Vordergrunddienst mit `WifiLock` und `WakeLock`. Beide werden beim Abschalten freigegeben.
 - Schaltet sich nach 15 Minuten ohne Anfrage und ohne laufenden Upload ab. Eine geöffnete Web-Oberfläche fragt sekündlich den Status ab und hält den Server damit an.
 - Schlanker eigener Server auf `ServerSocket`. Uploads werden direkt in die Zieldatei gestreamt, nie vollständig in den Arbeitsspeicher oder doppelt auf den Speicher geschrieben.
-- Höchstens 8 Verbindungen gleichzeitig, Zeitlimit 30 Sekunden ohne Daten.
+- Läuft auch, wenn das Handy selbst der Hotspot ist.
+- Höchstens 48 Verbindungen gleichzeitig, Zeitlimit 30 Sekunden ohne Daten.
 
 ### Sicherheit
 
 - PIN mit 6 Ziffern aus `SecureRandom`, sichtbar nur auf dem Handy.
-- Jede Anfrage an `/api/` braucht die Kopfzeile `X-Pin`. Geprüft wird vor dem Lesen des Inhalts. Ohne PIN ist nur die Seite selbst (`GET /`) abrufbar.
+- Jede Anfrage an `/api/` braucht die Kopfzeile `X-Pin`. Geprüft wird vor dem Lesen des Inhalts. Ohne PIN sind nur die Seite selbst (`GET /`) und, solange eine Runde läuft, „Gemeinsam hören“ (`/p/<Code>/`) abrufbar.
 - Nach 5 falschen PINs sind für 60 Sekunden alle Anmeldungen gesperrt (Status 429).
 - Keine CORS-Kopfzeilen senden, damit fremde Webseiten nicht zugreifen können.
 - Dateinamen bereinigen: Pfadanteile, Steuerzeichen und `\ / : * ? " < > |` entfernen, führende Punkte entfernen, auf 200 Byte UTF-8 kürzen und die Endung behalten. Ein danach leerer Name ergibt 400. Der Zielpfad muss im App-Ordner liegen.
@@ -147,6 +149,29 @@ Ohne ausgewählten Titel ist `title` leer, `pos` und `dur` sind 0.
 | 507 | Speicher voll |
 
 Wird die laufende Datei gelöscht, stoppt die Wiedergabe zuerst.
+
+### Gemeinsam hören
+
+Dezentral: nur die Handys untereinander, im selben WLAN oder im Hotspot eines Handys, ohne Internet und ohne fremden Server. `Party` ist der Gastgeber, `Guest` der Gast in der App, `assets/web/party.html` der Gast im Browser.
+
+Alles liegt unter `/p/<Code>/`. Der Code hat 6 Ziffern, gilt nur für diese Runde und erlaubt keine Verwaltung. Nach 10 falschen Codes ist die Adresse des Anfragenden 60 Sekunden gesperrt.
+
+| Anfrage | Antwort |
+|---|---|
+| `GET /p/<Code>` | Seite für Gäste ohne App |
+| `GET time` | `{t}`: Uhr des Gastgebers in ms |
+| `GET state?rev=&guest=&name=` | Titel, Position `pos` zur Uhrzeit `at`, Tempo, nächster Titel, Warteschlange (40 Titel, `by` = Gast). Antwortet bei einer Änderung, spätestens nach 3 Sekunden |
+| `GET file/<id>` | Datei, nur vom laufenden und den nächsten Titeln |
+| `GET songs` | Musik des Gastgebers |
+| `POST wish?id=&name=` | Lied des Gastgebers in die Warteschlange, 409 wenn es schon ansteht |
+| `PUT upload?file=&name=` | Lied vom Gast, höchstens 500 MB, 200 je Runde |
+| `GET leave?guest=` | abmelden |
+
+- **Steuerung:** nur der Gastgeber. Wünsche kommen der Reihe nach direkt hinter den laufenden Titel.
+- **Takt:** Der Gast misst den Unterschied der Uhren (schnellste von 8 Messungen, alle 30 Sekunden) und lädt jede Datei ganz. Über 350 ms Abweichung springt er, darunter gleicht er mit höchstens 4 % Tempo aus. Vor Android 6 springt er ab 100 ms.
+- **Suche:** UDP-Rundruf auf Port 8082, die Antwort nennt Name und Port, nie den Code.
+- **Aufräumen:** Geladene Lieder liegen im Cache und werden am Ende der Runde und beim App-Start gelöscht.
+- Radio und Podcast-Streams öffnet jeder Gast selbst, dafür braucht er Internet; Radio läuft nicht im Takt. Videos werden nicht geteilt.
 
 ## 8. Web-Oberfläche
 

@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- CHANGE_WIFI_STATE ist ab Android 14 Bedingung für den Dienst „connectedDevice“ (WLAN-Zugriff) -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- Gemeinsam hören: Suchanfragen im selben Netz empfangen -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -72,6 +74,16 @@
         <activity android:name=".SettingsActivity" android:screenOrientation="portrait" />
         <activity android:name=".WifiActivity" android:screenOrientation="portrait" />
 
+        <activity android:name=".PartyActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity android:name=".PartyAddActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity android:name=".GuestActivity" android:exported="true" android:launchMode="singleTop" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="pocketmusic" android:host="p" />
+            </intent-filter>
+        </activity>
         <activity android:name=".GroupActivity" android:screenOrientation="portrait" />
         <activity android:name=".QueueActivity" android:screenOrientation="portrait" />
         <activity android:name=".EqualizerActivity" android:screenOrientation="portrait" />

@@ -33,5 +33,7 @@ public final class App extends Application {
         WebServer.get().init(this);
         Downloader.get().init(this);
         Player.init(this);
+        Party.get().init(this);
+        Guest.get().init(this);
     }
 }

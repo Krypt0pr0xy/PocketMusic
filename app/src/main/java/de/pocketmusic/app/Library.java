@@ -373,7 +373,7 @@ final class Library {
         }
     }
 
-    private void receive(InputStream in, File part, long size, Progress progress) throws IOException {
+    static void receive(InputStream in, File part, long size, Progress progress) throws IOException {
         FileOutputStream f = null;
         try {
             f = new FileOutputStream(part);
@@ -396,7 +396,7 @@ final class Library {
                 progress.at(got);
                 if (size < 0 && got - check > 8 << 20) {
                     check = got;
-                    if (free() < RESERVE) throw new StoreException("Der Speicher ist voll.");
+                    if (part.getUsableSpace() < RESERVE) throw new StoreException("Der Speicher ist voll.");
                 }
             }
             try {

@@ -161,11 +161,12 @@ public final class NowPlayingActivity extends BaseActivity {
     private void menu() {
         final Track t = Player.get().current();
         final boolean file = t != null && t.file != null;
-        final List<String> names = new ArrayList<>(Arrays.asList("Einschlaf-Timer", "Equalizer"));
+        final List<String> names = new ArrayList<>(Arrays.asList("Gemeinsam hören", "Einschlaf-Timer", "Equalizer"));
         if (Player.canSpeed()) names.add("Geschwindigkeit");
         if (file) names.addAll(Arrays.asList("Songtext", "Zu Playlist hinzufügen", "Angaben und Cover bearbeiten", "Titel löschen"));
         new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, i) -> {
             switch (names.get(i)) {
+                case "Gemeinsam hören": startActivity(new Intent(this, PartyActivity.class)); break;
                 case "Einschlaf-Timer": sleepDialog(); break;
                 case "Equalizer": startActivity(new Intent(this, EqualizerActivity.class)); break;
                 case "Geschwindigkeit": speedDialog(); break;

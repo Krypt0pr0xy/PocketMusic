@@ -33,7 +33,7 @@ public class VersionsTest {
         for (Class<? extends Activity> c : java.util.Arrays.asList(MainActivity.class, MusicActivity.class, NowPlayingActivity.class,
                 VideosActivity.class, PlaylistsActivity.class, PlaylistActivity.class, WifiActivity.class, SettingsActivity.class,
                 DownloadActivity.class, SearchActivity.class, QueueActivity.class, GroupActivity.class, EqualizerActivity.class,
-                LyricsActivity.class, ImportActivity.class, RadioActivity.class, PodcastsActivity.class)) {
+                LyricsActivity.class, PartyActivity.class, GuestActivity.class, PartyAddActivity.class, ImportActivity.class, RadioActivity.class, PodcastsActivity.class)) {
             assertNotNull(Robolectric.buildActivity(c).setup().get());
         }
         Library.get().store("a.mp3", new ByteArrayInputStream(new byte[10]), 10, n -> { });

@@ -360,6 +360,30 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         changed();
     }
 
+    /** Wunsch eines Gastes: nach dem laufenden Titel und den schon wartenden Wünschen. false = steht schon an */
+    boolean wish(Track t, java.util.Set<String> wishes) {
+        Track cur = current();
+        if (cur == null) {
+            playList(Collections.singletonList(t), 0);
+            return true;
+        }
+        if (t.equals(cur)) return false;
+        for (int i = index + 1; i < order.size() && wishes.contains(order.get(i).id); i++) if (t.equals(order.get(i))) return false;
+        base.remove(t);
+        order.remove(t);
+        index = order.indexOf(cur);
+        int at = index + 1;
+        while (at < order.size() && wishes.contains(order.get(at).id)) at++;
+        base.add(base.indexOf(order.get(at - 1)) + 1, t);
+        order.add(at, t);
+        saveQueue();
+        changed();
+        return true;
+    }
+
+    /** Ist wirklich etwas zu hören, also nicht nur am Laden? */
+    boolean sounding() { return playing && prepared && video == null; }
+
     void jump(int i) {
         if (i < 0 || i >= order.size() || !requestFocus()) return;
         closeVideo();
@@ -482,7 +506,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     }
 
     /** Was nach dem laufenden Titel von selbst kommt */
-    private Track peek() {
+    Track peek() {
         if (!playing || sleepAtEnd || repeat == ONE || current() == null) return null;
         if (index + 1 < order.size()) return order.get(index + 1);
         return repeat == ALL && order.size() > 1 ? order.get(0) : null;
@@ -563,7 +587,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     /** Zählt einen Titel nach 30 Sekunden oder der Hälfte als gehört. */
     private void count() {
         Track t = current();
-        if (counted || t == null || t.url != null || !prepared || pos() < Math.min(30, dur() / 2)) return;
+        if (counted || t == null || t.url != null || t.rel.startsWith("party/") || !prepared || pos() < Math.min(30, dur() / 2)) return;
         counted = true;
         Stats.played(t.rel);
     }

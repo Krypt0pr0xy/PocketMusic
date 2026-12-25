@@ -21,17 +21,20 @@ public final class PlayerService extends Service {
     private static final int ID = 1;
     private static final String CHANNEL = "player";
     private static PlayerService running;
+    /** Zuletzt wurde als Gast mitgehört */
+    private boolean party;
 
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
             Player.get().pauseAny();
+            Guest.get().mute(true);
         }
     };
 
     private static boolean needed() {
         return Player.get().isPlaying() || Player.get().interrupted() || Player.get().video() != null || WebServer.get().isRunning()
-                || Downloader.get().current() != null;
+                || Downloader.get().current() != null || Guest.get().active();
     }
 
     static void sync(Context c) {
@@ -84,11 +87,13 @@ public final class PlayerService extends Service {
         if (running != this) return;
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (needed()) {
+            party = Guest.get().active();
             foreground();
             return;
         }
         // pausiert: Benachrichtigung bleibt, lässt sich aber wegwischen
-        if (Player.get().current() == null) {
+        if (Player.get().current() == null || party) {
+            party = false;
             stopForeground(true);
             running = null;
             stopSelf();
@@ -106,7 +111,7 @@ public final class PlayerService extends Service {
             }
             Player p = Player.get();
             int type = 0;
-            if (p.isPlaying() || p.interrupted() || p.video() != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            if (Guest.get().active() || p.isPlaying() || p.interrupted() || p.video() != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
             if (WebServer.get().isRunning()) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
             if (Downloader.get().current() != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
             startForeground(ID, build(true), type == 0 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : type);
@@ -122,6 +127,12 @@ public final class PlayerService extends Service {
         Player p = Player.get();
         Library.Track t = p.video() != null ? p.video().videoTrack() : p.current();
         boolean playing = p.video() != null ? p.video().videoPlaying() : p.isPlaying();
+        if (Guest.get().active()) {
+            org.json.JSONObject s = Guest.get().state();
+            return base(ongoing, GuestActivity.class)
+                    .setContentTitle(s == null || s.optString("title").isEmpty() ? "Gemeinsam hören" : s.optString("title"))
+                    .setContentText(s == null ? Guest.get().info() : "Gemeinsam hören mit " + s.optString("host")).build();
+        }
         String text = t == null ? "" : t.artist;
         if (WebServer.get().isRunning()) {
             String address = WebServer.get().address();
@@ -130,17 +141,11 @@ public final class PlayerService extends Service {
         Downloader.Item d = Downloader.get().current();
         if (d != null) text = "Lädt: " + d.name;
         Class<?> target = t == null ? (d != null ? DownloadActivity.class : WifiActivity.class) : t.video ? VideoActivity.class : NowPlayingActivity.class;
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this))
-                .setSmallIcon(R.drawable.ic_notify)
+        if (Party.get().active()) text = "Gemeinsam hören: Code " + Party.get().code();
+        Notification.Builder b = base(ongoing, target)
                 .setContentTitle(t == null ? "PocketMusic" : t.display())
                 .setContentText(text)
-                .setLargeIcon(p.video() == null ? p.art() : null)
-                .setShowWhen(false)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setOngoing(ongoing)
-                .setContentIntent(PendingIntent.getActivity(this, 0,
-                        new Intent(this, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), immutable(PendingIntent.FLAG_UPDATE_CURRENT)));
+                .setLargeIcon(p.video() == null ? p.art() : null);
         if (t != null) {
             b.setStyle(new Notification.MediaStyle().setMediaSession(p.token()).setShowActionsInCompactView(0, 1, 2));
             b.addAction(R.drawable.ic_prev, "Zurück", action("prev"));
@@ -148,6 +153,16 @@ public final class PlayerService extends Service {
             b.addAction(R.drawable.ic_next, "Weiter", action("next"));
         }
         return b.build();
+    }
+
+    private Notification.Builder base(boolean ongoing, Class<?> target) {
+        return (Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this))
+                .setSmallIcon(R.drawable.ic_notify)
+                .setShowWhen(false)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(ongoing)
+                .setContentIntent(PendingIntent.getActivity(this, 0,
+                        new Intent(this, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), immutable(PendingIntent.FLAG_UPDATE_CURRENT)));
     }
 
     private PendingIntent action(String a) {

@@ -16,6 +16,8 @@ Macht aus einem Samsung Galaxy S3 (GT-I9300, LineageOS mit Android 7.1.2) einen 
 3. Musik und Videos hochladen, abspielen und steuern.
 4. Unter „Freie Musik“ im Internet Archive suchen und direkt laden oder unter „Link laden“ einen Link einfügen.
 
+**Gemeinsam hören, ohne Internet:** Alle gehen ins selbe WLAN oder in den Hotspot eines Handys. Einer tippt auf „Gemeinsam hören“ und „Runde starten“, die anderen suchen die Runde in der App oder scannen den QR-Code (geht auch ohne App im Browser). Gäste können Lieder dazugeben, auch vom eigenen Handy.
+
 **Android Auto:** In der Android-Auto-App ganz unten mehrmals auf die Version tippen, dann im Menü oben rechts „Entwicklereinstellungen“ öffnen und „Unbekannte Quellen“ einschalten. Danach erscheint PocketMusic im Auto.
 
 Playlists im Browser, Radio, Podcasts, Import, Songtexte, Equalizer, Einschlaf-Timer und Widget gibt es in der Android-App, nicht in der Linux-Version.

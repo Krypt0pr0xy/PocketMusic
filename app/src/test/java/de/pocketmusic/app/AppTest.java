@@ -506,6 +506,143 @@ public class AppTest {
         suffix = "";
     }
 
+    private String[] party(String method, String path, byte[] body) throws Exception {
+        return call(method, "/p/" + Party.get().code() + "/" + path, null, body);
+    }
+
+    @Test
+    public void partyHost() throws Exception {
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(20000, 0));
+        songs("A", "B", "C", "D");
+        java.util.List<Library.Track> l = Library.get().songs();
+        Player p = Player.get();
+        p.playList(l.subList(0, 3), 0);
+        idle();
+        assertEquals("410", call("GET", "/p/123456/time", null, null)[0]);
+        assertNull(Party.get().start());
+        String code = Party.get().code();
+        assertTrue(code.matches("\\d{6}"));
+        assertEquals("404", call("GET", "/p/", null, null)[0]);
+        assertTrue(call("GET", "/p/" + code, null, null)[1].contains("Mithören"));
+        assertEquals("401", call("GET", "/api/files", code, null)[0]); // der Code ersetzt keine PIN
+
+        JSONObject s = new JSONObject(party("GET", "state?rev=-1&guest=g1&name=Kim", null)[1]);
+        assertEquals(l.get(0).id, s.getString("id"));
+        assertEquals(l.get(1).id, s.getString("next"));
+        assertTrue(s.getBoolean("playing"));
+        assertEquals(2, s.getJSONArray("queue").length());
+        assertEquals(java.util.Collections.singletonList("Kim"), Party.get().names());
+        assertEquals("200", party("GET", "file/" + l.get(0).id, null)[0]);
+        assertEquals("404", party("GET", "file/" + l.get(3).id, null)[0]); // nicht die ganze Sammlung
+        assertEquals(4, new JSONArray(party("GET", "songs", null)[1]).length());
+
+        // Wünsche in der Reihenfolge, in der sie kommen, vor der restlichen Liste
+        assertEquals("201", party("POST", "wish?name=Kim&id=" + l.get(3).id, null)[0]);
+        assertEquals("409", party("POST", "wish?name=Kim&id=" + l.get(3).id, null)[0]);
+        assertEquals("409", party("POST", "wish?name=Kim&id=" + l.get(0).id, null)[0]);
+        assertEquals("415", party("PUT", "upload?name=Kim&file=x.mp4", new byte[9])[0]);
+        assertEquals("201", party("PUT", "upload?name=Jon&file=..%2FMeins.mp3", new byte[5000])[0]);
+        idle();
+        assertEquals("[A, D, Meins, B, C]", titles(p));
+        Library.Track own = p.queue().get(2);
+        assertTrue(own.file.exists());
+        s = new JSONObject(party("GET", "state?rev=-1", null)[1]);
+        assertEquals("Jon", s.getJSONArray("queue").getJSONObject(1).getString("by"));
+        assertEquals(4, Library.get().count(false)); // fremde Lieder kommen nicht in die Sammlung
+
+        android.net.wifi.WifiManager w = (android.net.wifi.WifiManager) RuntimeEnvironment.getApplication().getSystemService(Context.WIFI_SERVICE);
+        Shadows.shadowOf(w.getConnectionInfo()).setInetAddress(java.net.InetAddress.getByName("192.168.178.123"));
+        assertEquals("http://192.168.178.123:8080/p/" + code, Party.get().link());
+        shot(PartyActivity.class);
+        suffix = "-Runde";
+        shot(MainActivity.class);
+        suffix = "";
+        String link = "http://192.168.178.123:8080/p/" + code;
+        Bitmap b = Qr.bitmap(link, 4);
+        int[] px = new int[b.getWidth() * b.getHeight()];
+        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        assertEquals(link, new com.google.zxing.qrcode.QRCodeReader().decode(new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(
+                new com.google.zxing.RGBLuminanceSource(b.getWidth(), b.getHeight(), px)))).getText());
+
+        String wrong = code.equals("000000") ? "000001" : "000000";
+        for (int i = 0; i < 9; i++) assertEquals("404", call("GET", "/p/" + wrong + "/time", null, null)[0]);
+        assertEquals("429", party("GET", "time", null)[0]);
+        Party.get().stop();
+        assertEquals("410", call("GET", "/p/" + code + "/state", null, null)[0]);
+        assertFalse(own.file.exists());
+        assertEquals("[A, D, B, C]", titles(p));
+        suffix = "-Start";
+        shot(PartyActivity.class);
+        suffix = "";
+    }
+
+    private static String titles(Player p) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        for (Library.Track t : p.queue()) l.add(t.display());
+        return l.toString();
+    }
+
+    /** Der Gast steigt mitten im Lied ein, folgt der Pause und verlässt die beendete Runde. */
+    @Test
+    public void partyGuest() throws Exception {
+        assertEquals("http://192.168.1.5:8080/p/012345", Guest.link("192.168.1.5", "012 345"));
+        assertNull(Guest.link("example.com", "012345"));
+        assertNull(Guest.link("8.8.8.8", "012345"));
+        assertNull(Guest.link("192.168.1.5", "12345"));
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(200000, 0));
+        java.util.concurrent.atomic.AtomicBoolean playing = new java.util.concurrent.atomic.AtomicBoolean(true), over = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.net.ServerSocket h = new java.net.ServerSocket(18099);
+        client.submit((Callable<Void>) () -> {
+          while (true) try (Socket x = h.accept()) {
+            java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(x.getInputStream()));
+            String line = in.readLine();
+            while (!in.readLine().isEmpty()) ;
+            asked.add(line.substring(0, line.lastIndexOf(' ')));
+            String path = line.split(" ")[1].substring(9).split("\\?")[0];
+            long now = android.os.SystemClock.elapsedRealtime() + 5000000;
+            byte[] a = path.startsWith("/file") ? new byte[3000] : path.equals("/time") ? ("{\"t\":" + now + "}").getBytes()
+                    : over.get() ? "{\"error\":\"Ende\"}".getBytes()
+                    : ("{\"rev\":1,\"guests\":2,\"host\":\"Mila\",\"playing\":" + playing + ",\"speed\":1,\"at\":" + now + ",\"pos\":60000,\"id\":\"aa\",\"title\":\"Abendlicht\","
+                    + "\"artist\":\"Nordwind\",\"dur\":200000,\"live\":false,\"next\":\"bb\",\"queue\":[{\"id\":\"bb\",\"title\":\"Bergwind\",\"artist\":\"Tal\",\"by\":\"Kim\"},{\"id\":\"cc\",\"title\":\"Morgenrot\",\"artist\":\"Tal\",\"by\":\"\"}]}").getBytes();
+            x.getOutputStream().write(("HTTP/1.1 " + (over.get() && path.equals("/state") ? 410 : 200) + " x\r\nConnection: close\r\nContent-Length: " + a.length + "\r\n\r\n").getBytes());
+            x.getOutputStream().write(a);
+          }
+        });
+        Guest g = Guest.get();
+        Player.get().pauseAny();
+        // Robolectric kann über ein bestimmtes Netz nicht verbinden
+        Shadows.shadowOf((ConnectivityManager) RuntimeEnvironment.getApplication().getSystemService(Context.CONNECTIVITY_SERVICE)).clearAllNetworks();
+        g.join("http://127.0.0.1:18099/p/123456");
+        android.media.MediaPlayer[] mp = new android.media.MediaPlayer[1];
+        java.lang.reflect.Field f = Guest.class.getDeclaredField("mp");
+        f.setAccessible(true);
+        until(() -> (mp[0] = (android.media.MediaPlayer) f.get(g)) != null && mp[0].isPlaying());
+        assertTrue("" + mp[0].getCurrentPosition(), Math.abs(mp[0].getCurrentPosition() - 60000) < 400);
+        until(() -> asked.contains("GET /p/123456/file/bb")); // das nächste Lied liegt schon bereit
+        shot(GuestActivity.class);
+        shot(PartyAddActivity.class);
+        g.mute(true);
+        assertFalse(mp[0].isPlaying());
+        g.mute(false);
+        until(() -> mp[0].isPlaying());
+        playing.set(false);
+        until(() -> !mp[0].isPlaying());
+        over.set(true);
+        until(() -> !g.active());
+        assertEquals("Ende", g.info());
+        until(() -> new File(RuntimeEnvironment.getApplication().getCacheDir(), "guest").list().length == 0);
+        h.close();
+    }
+
+    private static void until(Callable<Boolean> c) throws Exception {
+        for (int i = 0; i < 1500 && !c.call(); i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));
+            Thread.sleep(5);
+        }
+        assertTrue(c.call());
+    }
+
     private String suffix = "";
 
     private void shot(Class<? extends Activity> c) throws Exception { save(Robolectric.buildActivity(c).setup().get()); }

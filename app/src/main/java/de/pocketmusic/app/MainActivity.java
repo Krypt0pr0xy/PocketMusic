@@ -17,7 +17,7 @@ import android.widget.TextView;
 /** Startseite, auch als Startbildschirm des Handys nutzbar. */
 public final class MainActivity extends BaseActivity {
     private static boolean asked;
-    private Button wifi;
+    private Button wifi, party;
     private ImageButton toggle;
     private LinearLayout tiles;
     private TextView music, videos, playlists, radio, podcasts, title;
@@ -34,7 +34,13 @@ public final class MainActivity extends BaseActivity {
         radio = tile("Radio", R.drawable.ic_radio, RadioActivity.class);
         podcasts = tile("Podcasts", R.drawable.ic_podcast, PodcastsActivity.class);
         tile("Freie Musik", R.drawable.ic_search, SearchActivity.class).setText("Suchen und laden");
-        wifi = add(Ui.button(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class)));
+        wifi = Ui.button(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class));
+        wifi.setTextSize(15);
+        wifi.setSingleLine(true);
+        party = Ui.button(this, "Gemeinsam hören", false, v -> open(Guest.get().active() ? GuestActivity.class : PartyActivity.class));
+        party.setTextSize(15);
+        party.setSingleLine(true);
+        add(Ui.row(this, wifi, party));
         add(Ui.row(this, Ui.button(this, "Link laden", false, v -> open(DownloadActivity.class)),
                 Ui.button(this, "Importieren", false, v -> open(ImportActivity.class))));
 
@@ -133,6 +139,7 @@ public final class MainActivity extends BaseActivity {
         boolean on = WebServer.get().isRunning();
         Ui.style(wifi, on);
         String a = on ? WebServer.get().address() : null;
-        wifi.setText(a == null ? "WLAN-Zugriff" : a);
+        wifi.setText(a == null ? "WLAN-Zugriff" : "WLAN läuft");
+        Ui.style(party, Party.get().active() || Guest.get().active());
     }
 }
