@@ -24,6 +24,7 @@ public final class PlaylistActivity extends BaseActivity {
         playlist = name == null ? null : Playlists.get().find(name);
         if (playlist == null) playlist = Playlists.get().find(Playlists.FAVORITES);
         screen(playlist.name);
+        action(R.drawable.ic_share, "Teilen", v -> Share.playlist(this, playlist.name, adapter.items));
         add(Ui.row(this, Ui.button(this, "Abspielen", true, v -> play(0)),
                 Ui.button(this, "Titel hinzufügen", false, v -> pick())));
         info = add(Ui.text(this, "", 14, Ui.MUTED));

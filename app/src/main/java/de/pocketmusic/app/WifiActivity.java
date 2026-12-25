@@ -14,6 +14,7 @@ public final class WifiActivity extends BaseActivity {
         scrollScreen("WLAN-Zugriff");
         toggle = add(Ui.button(this, "", true, v -> {
             WebServer s = WebServer.get();
+            Sync.off = s.isRunning();
             if (s.isRunning()) s.stop();
             else {
                 String error = s.start();
@@ -28,6 +29,14 @@ public final class WifiActivity extends BaseActivity {
             WebServer.get().newPin();
             onServerChanged();
         }));
+        if (Sync.paired()) {
+            add(Ui.section(this, "Abgleich mit „" + Sync.pcName() + "“"));
+            add(Ui.toggle(this, "WLAN-Zugriff beim Öffnen der App einschalten", Sync.auto(), v -> Sync.setAuto(v)));
+            add(Ui.button(this, "Kopplung aufheben", false, v -> Dialogs.confirm(this, "Kopplung mit „" + Sync.pcName() + "“ aufheben? Die Musik bleibt auf beiden Geräten.", "Aufheben", () -> {
+                Sync.unpair();
+                recreate();
+            })));
+        } else add(Ui.text(this, "Musik automatisch mit dem PC abgleichen: In PocketMusic für Linux unter „Mit dem Handy abgleichen“ Adresse und PIN eingeben.", 14, Ui.MUTED));
         add(Ui.text(this, "Die Verbindung ist unverschlüsselt. Nur im eigenen Heim-WLAN verwenden.\n\n"
                 + "Schaltet sich nach 15 Minuten ohne Nutzung ab.", 14, Ui.MUTED));
         String path = Library.get().root().getPath();

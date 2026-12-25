@@ -2,10 +2,8 @@ package de.pocketmusic.app;
 
 import android.content.Context;
 import android.media.MediaMetadataRetriever;
-import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.SystemClock;
-import android.util.Log;
 
 import de.pocketmusic.app.Library.Track;
 
@@ -16,9 +14,6 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetSocketAddress;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -34,17 +29,14 @@ import java.util.Set;
  * nach Uhr und Position dieses Handys. Ein eigener Code erlaubt nur Mithören und Wünschen, nicht die Verwaltung.
  */
 final class Party implements Player.Listener {
-    /** Gäste in der App finden Runden im selben Netz über diesen UDP-Port. */
-    static final int PORT = 8082;
-    static final String QUESTION = "PocketMusic?";
-    private static final int WAIT_MS = 3000, GONE_MS = 12000, MAX_WRONG = 10, MAX_UPLOADS = 200;
+    private static final int WAIT_MS = 3000, GONE_MS = 12000, FIXED_SEC = 15, MAX_WRONG = 10, MAX_UPLOADS = 200;
     private static final long LOCK_MS = 60000, MAX_FILE = 500L << 20;
     private static final Party INSTANCE = new Party();
 
     interface Listener { void onPartyChanged(); }
 
     private static final class Member {
-        String name;
+        String name, role;
         long seen;
     }
 
@@ -60,8 +52,11 @@ final class Party implements Player.Listener {
     private final List<Track> guests = new ArrayList<>();
     /** Adresse -> {falsche Versuche, gesperrt bis} */
     private final Map<String, long[]> wrong = new HashMap<>();
-    private DatagramSocket socket;
-    private WifiManager.MulticastLock multicast;
+    /** Titel-ID -> Gäste, die dafür gestimmt haben */
+    private final Map<String, Set<String>> votes = new HashMap<>();
+    private boolean orchestra;
+    private int seats;
+    private String playing = "";
     private final Runnable shutdown = () -> {
         if (code == null && ownServer) WebServer.get().stop();
     };
@@ -112,11 +107,11 @@ final class Party implements Player.Listener {
             wishes.clear();
             guests.clear();
             wrong.clear();
-            uploads = 0;
+            uploads = seats = 0;
+            votes.clear();
             code = String.format(Locale.US, "%06d", new SecureRandom().nextInt(1000000));
         }
         Player.get().addListener(this);
-        answerSearches();
         PlayerService.sync(ctx);
         return null;
     }
@@ -135,9 +130,8 @@ final class Party implements Player.Listener {
             Player.get().removed(t);
             t.file.delete();
         }
-        if (socket != null) socket.close();
-        socket = null;
-        if (multicast != null && multicast.isHeld()) multicast.release();
+        Effects.setRole("all");
+        orchestra = false;
         // Gäste sollen das Ende noch erfahren
         if (ownServer) Ui.MAIN.postDelayed(shutdown, WAIT_MS + 1500);
         PlayerService.sync(ctx);
@@ -146,10 +140,75 @@ final class Party implements Player.Listener {
 
     @Override
     public void onPlayerChanged() {
-        synchronized (this) {
-            rev++;
-            notifyAll();
+        Track t = Player.get().current();
+        String now = t == null ? "" : t.id;
+        if (!now.equals(playing)) { // neuer Titel: seine Stimmen sind verbraucht, der Rest wird neu sortiert
+            playing = now;
+            synchronized (this) {
+                votes.remove(now);
+            }
+            arrange();
         }
+        news();
+    }
+
+    private synchronized void news() {
+        rev++;
+        notifyAll();
+    }
+
+    // ---- Abstimmen und Orchester. Im Hauptthread
+
+    boolean voting() { return ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("voting", false); }
+
+    void setVoting(boolean on) {
+        ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("voting", on).apply();
+        arrange();
+        news();
+    }
+
+    boolean orchestra() { return orchestra; }
+
+    /** Die Gäste bekommen abwechselnd rechts und links, dieses Handy links. Jeder kann seine Rolle ändern. */
+    void setOrchestra(boolean on) {
+        orchestra = on;
+        Effects.setRole(on ? "left" : "all");
+        news();
+    }
+
+    synchronized int votes(String id) {
+        Set<String> v = votes.get(id);
+        return v == null ? 0 : v.size();
+    }
+
+    /** Meiste Stimmen zuerst, sonst bleibt die Reihenfolge. Kurz vor Schluss nicht mehr, der nächste Titel ist dann schon überall geladen. */
+    private void arrange() {
+        Player p = Player.get();
+        if (!active() || !voting() || p.index() < 0) return;
+        if (p.isPlaying() && p.dur() > 0 && p.dur() - p.pos() < FIXED_SEC) return;
+        List<Track> next = new ArrayList<>(p.queue().subList(p.index() + 1, p.queue().size()));
+        java.util.Collections.sort(next, (a, b) -> votes(b.id) - votes(a.id));
+        p.arrange(next);
+    }
+
+    /** Stimme geben oder zurücknehmen. false, wenn das gerade nicht geht */
+    boolean vote(final String track, final String guest) throws Exception {
+        return Ui.onMain(() -> {
+            Player p = Player.get();
+            if (!voting() || guest == null || guest.length() > 40) return false;
+            boolean there = false;
+            for (int i = p.index() + 1; i < p.queue().size(); i++) there |= p.queue().get(i).id.equals(track);
+            if (!there) return false;
+            synchronized (this) {
+                if (!members.containsKey(guest)) return false;
+                Set<String> v = votes.get(track);
+                if (v == null) votes.put(track, v = new HashSet<>());
+                if (!v.remove(guest)) v.add(guest);
+            }
+            arrange();
+            news();
+            return true;
+        });
     }
 
     private void changed() {
@@ -185,7 +244,10 @@ final class Party implements Player.Listener {
         synchronized (this) {
             if (id != null && id.length() <= 40 && (members.containsKey(id) || members.size() < 60)) {
                 Member m = members.get(id);
-                if (m == null) members.put(id, m = new Member());
+                if (m == null) {
+                    members.put(id, m = new Member());
+                    m.role = seats++ % 2 == 0 ? "right" : "left";
+                }
                 String n = shortName(name);
                 news = !n.equals(m.name);
                 m.name = n;
@@ -213,23 +275,25 @@ final class Party implements Player.Listener {
     }
 
     /** Wartet bis zu drei Sekunden auf eine Änderung, damit alle sofort davon erfahren. null = Runde beendet */
-    String state(int known, String guest, String name) throws Exception {
+    String state(int known, final String guest, String name) throws Exception {
         seen(guest, name);
         synchronized (this) {
             long end = SystemClock.elapsedRealtime() + WAIT_MS;
             for (long left; code != null && known == rev && (left = end - SystemClock.elapsedRealtime()) > 0; ) wait(left);
             if (code == null) return null;
         }
-        return Ui.onMain(this::json).toString();
+        return Ui.onMain(() -> json(guest)).toString();
     }
 
-    private JSONObject json() throws JSONException {
+    private JSONObject json(String guest) throws JSONException {
         Player p = Player.get();
         Track t = p.current(), next = p.peek();
         boolean video = p.video() != null;
         JSONObject o = new JSONObject();
         synchronized (this) {
             o.put("rev", rev).put("guests", members.size());
+            Member m = members.get(guest);
+            o.put("role", orchestra && m != null ? m.role : "").put("voting", voting());
         }
         o.put("host", name(ctx)).put("playing", p.sounding()).put("speed", p.speed()).put("video", video);
         // Position und Uhrzeit müssen zusammengehören
@@ -241,16 +305,19 @@ final class Party implements Player.Listener {
         if (next != null && next.url == null) o.put("next", next.id);
         JSONArray q = new JSONArray();
         List<Track> l = p.queue();
-        for (int i = p.index() + 1; i < Math.min(l.size(), p.index() + 41); i++) q.put(item(l.get(i)));
+        for (int i = p.index() + 1; i < Math.min(l.size(), p.index() + 41); i++) q.put(item(l.get(i), guest));
         return o.put("queue", q);
     }
 
-    private JSONObject item(Track t) throws JSONException {
+    private JSONObject item(Track t, String guest) throws JSONException {
         String by;
+        boolean mine;
         synchronized (this) {
             by = wishes.get(t.id);
+            mine = votes.containsKey(t.id) && votes.get(t.id).contains(guest);
         }
-        return new JSONObject().put("id", t.id).put("title", t.display()).put("artist", t.artist).put("by", by == null ? "" : by);
+        return new JSONObject().put("id", t.id).put("title", t.display()).put("artist", t.artist).put("by", by == null ? "" : by)
+                .put("votes", votes(t.id)).put("mine", mine);
     }
 
     /** Alle Titel, die sich Gäste wünschen können */
@@ -273,7 +340,7 @@ final class Party implements Player.Listener {
     }
 
     /** false = steht schon an oder läuft */
-    boolean wish(final Track t, final String name) throws Exception {
+    boolean wish(final Track t, final String name, final String guest) throws Exception {
         return Ui.onMain(() -> {
             Set<String> known;
             synchronized (this) {
@@ -282,15 +349,16 @@ final class Party implements Player.Listener {
             if (!Player.get().wish(t, known)) return false;
             synchronized (this) {
                 wishes.put(t.id, shortName(name));
-                rev++;
-                notifyAll();
+                if (guest != null && members.containsKey(guest)) votes.put(t.id, new HashSet<>(java.util.Collections.singleton(guest)));
             }
+            arrange();
+            news();
             return true;
         });
     }
 
     /** Lied vom Handy eines Gastes; es wird nach der Runde gelöscht. */
-    void upload(String name, InputStream in, long size, String guest) throws Exception {
+    void upload(String name, InputStream in, long size, String by, String guest) throws Exception {
         if (size > MAX_FILE) throw new Library.StoreException("Die Datei ist zu groß.");
         if (size > dir.getUsableSpace() - (100L << 20)) throw new Library.StoreException("Der Speicher des Gastgebers ist voll.");
         File f;
@@ -310,7 +378,7 @@ final class Party implements Player.Listener {
                 guests.add(t);
             }
             ok = true;
-            wish(t, guest);
+            wish(t, by, guest);
         } finally {
             if (!ok) f.delete();
         }
@@ -333,36 +401,5 @@ final class Party implements Player.Listener {
         }
         if (t.title.isEmpty()) t.title = name.substring(0, name.lastIndexOf('.'));
         t.meta = true;
-    }
-
-    /** Antwortet Gästen, die nach Runden suchen. Den Code verrät die Antwort nicht. */
-    private void answerSearches() {
-        multicast = ((WifiManager) ctx.getSystemService(Context.WIFI_SERVICE)).createMulticastLock("PocketMusic:party");
-        multicast.setReferenceCounted(false);
-        multicast.acquire();
-        final DatagramSocket s;
-        try {
-            s = new DatagramSocket(null);
-            s.setReuseAddress(true);
-            s.bind(new InetSocketAddress(PORT));
-        } catch (IOException e) {
-            Log.w("PocketMusic", "Suche nicht möglich", e);
-            return;
-        }
-        socket = s;
-        new Thread(() -> {
-            byte[] b = new byte[64];
-            while (!s.isClosed()) {
-                try {
-                    DatagramPacket p = new DatagramPacket(b, b.length);
-                    s.receive(p);
-                    if (!new String(b, 0, p.getLength(), Library.UTF8).equals(QUESTION)) continue;
-                    byte[] a = new JSONObject().put("name", name(ctx)).put("port", WebServer.PORT).toString().getBytes(Library.UTF8);
-                    s.send(new DatagramPacket(a, a.length, p.getSocketAddress()));
-                } catch (IOException | JSONException e) {
-                    if (!s.isClosed()) SystemClock.sleep(200);
-                }
-            }
-        }, "party-search").start();
     }
 }

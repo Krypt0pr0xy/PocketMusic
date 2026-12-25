@@ -86,7 +86,7 @@ final class WebServer {
         @Override
         public void run() {
             if (server == null) return;
-            if (uploads.get() == 0 && !Party.get().active() && SystemClock.elapsedRealtime() - lastActivity > IDLE_MS) stop();
+            if (uploads.get() == 0 && !Party.get().active() && !Sync.busy() && SystemClock.elapsedRealtime() - lastActivity > IDLE_MS) stop();
             else Ui.MAIN.postDelayed(this, 30000);
         }
     };
@@ -182,8 +182,14 @@ final class WebServer {
         ctx.registerReceiver(network, new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
         Ui.MAIN.postDelayed(idleCheck, 30000);
         new Thread(() -> accept(s), "http").start();
+        Finder.start(ctx);
         changed();
         return null;
+    }
+
+    /** Von selbst nur im WLAN, nicht im eigenen Hotspot */
+    void startOnWifi() {
+        if (wifiConnected()) start();
     }
 
     void stop() {
@@ -191,6 +197,7 @@ final class WebServer {
         if (s == null) return;
         server = null;
         Library.close(s);
+        Finder.stop();
         wifiLock.release();
         wakeLock.release();
         ctx.unregisterReceiver(network);
@@ -313,6 +320,10 @@ final class WebServer {
             party(r, in, out);
             return;
         }
+        if (r.path.startsWith("/sync/")) {
+            sync(r, in, out);
+            return;
+        }
         if (r.path.startsWith("/download/") && r.method.equals("GET")) {
             lastActivity = SystemClock.elapsedRealtime();
             download(r.path.substring(10), out);
@@ -336,6 +347,9 @@ final class WebServer {
                 delete(r.query.get("id"));
                 send(out, 204, null, null);
                 break;
+            case "POST /api/pair":
+                sendJson(out, 201, Sync.pair(r.query.get("name")));
+                break;
             case "GET /api/playlists":
                 sendJson(out, 200, playlists());
                 break;
@@ -347,7 +361,7 @@ final class WebServer {
                 sendJson(out, 201, ticket(r.query.get("id")));
                 break;
             case "PUT /api/upload":
-                upload(r, in);
+                upload(r, in, "");
                 sendJson(out, 201, "{}");
                 break;
             case "GET /api/search":
@@ -590,6 +604,40 @@ final class WebServer {
         return a.toString();
     }
 
+    // ---- Abgleich mit dem gekoppelten PC, siehe Sync. Reine Zustandsabfragen halten den Server nicht wach.
+
+    private void sync(Request r, InputStream in, OutputStream out) throws Exception {
+        if (!Sync.allowed(r.headers.get("x-token"))) throw new HttpError(401, "Nicht gekoppelt.");
+        switch (r.method + " " + r.path) {
+            case "POST /sync/state":
+                final String now = String.valueOf(r.query.get("pc"));
+                sendJson(out, 200, Ui.onMain(() -> Sync.exchange(now)));
+                break;
+            case "POST /sync/pause":
+                Ui.onMain(() -> {
+                    Player.get().pause();
+                    return null;
+                });
+                sendJson(out, 200, "{}");
+                break;
+            case "GET /sync/files":
+                sendJson(out, 200, Sync.files());
+                break;
+            case "GET /sync/file":
+                Track t = Library.get().byId(String.valueOf(r.query.get("id")));
+                if (t == null || t.video || !t.file.exists()) throw new HttpError(404, "Datei nicht gefunden.");
+                sendFile(t, "Content-Type: application/octet-stream", out);
+                break;
+            case "PUT /sync/file":
+                if (Library.isSide(String.valueOf(r.query.get("name"))) || !Boolean.FALSE.equals(Library.videoType(clean(r.query.get("name"))))) throw new HttpError(415, "Das ist keine Musikdatei.");
+                upload(r, in, Sync.dir(r.query.get("dir")));
+                sendJson(out, 201, "{}");
+                break;
+            default:
+                throw new HttpError(404, "Adresse unbekannt.");
+        }
+    }
+
     // ---- Gemeinsam hören: /p/<Code>/…, siehe Party
 
     private void party(Request r, InputStream in, OutputStream out) throws Exception {
@@ -638,8 +686,12 @@ final class WebServer {
             case "POST wish":
                 Track w = Library.get().byId(String.valueOf(r.query.get("id")));
                 if (w == null || w.video) throw new HttpError(404, "Datei nicht gefunden.");
-                if (!party.wish(w, name)) throw new HttpError(409, "Dieses Lied läuft oder steht schon an.");
+                if (!party.wish(w, name, guest)) throw new HttpError(409, "Dieses Lied läuft oder steht schon an.");
                 sendJson(out, 201, "{}");
+                break;
+            case "POST vote":
+                if (!party.vote(String.valueOf(r.query.get("id")), guest)) throw new HttpError(409, "Abstimmen geht hier gerade nicht.");
+                sendJson(out, 200, "{}");
                 break;
             case "PUT upload":
                 String file = clean(r.query.get("file"));
@@ -647,7 +699,7 @@ final class WebServer {
                 if (size <= 0 || !Boolean.FALSE.equals(Library.videoType(file))) throw new HttpError(415, "Das ist keine Musikdatei.");
                 uploads.incrementAndGet();
                 try {
-                    party.upload(file, in, size, name);
+                    party.upload(file, in, size, name, guest);
                 } catch (Library.StoreException e) {
                     throw new HttpError(507, e.getMessage());
                 } finally {
@@ -660,7 +712,7 @@ final class WebServer {
         }
     }
 
-    private static String type(String name) {
+    static String type(String name) {
         switch (name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.US)) {
             case "m4a": return "audio/mp4";
             case "aac": return "audio/aac";
@@ -673,7 +725,7 @@ final class WebServer {
 
     // ---- Upload
 
-    private void upload(Request r, InputStream in) throws IOException, HttpError {
+    private void upload(Request r, InputStream in, String dir) throws IOException, HttpError {
         String length = r.headers.get("content-length");
         if (length == null) throw new HttpError(411, "Dateigröße fehlt.");
         long size;
@@ -690,7 +742,7 @@ final class WebServer {
         try {
             Library.Progress alive = n -> lastActivity = SystemClock.elapsedRealtime();
             if (side) Library.get().storeSide(name, in, size, alive);
-            else Library.get().store(name, in, size, alive);
+            else Library.get().store(dir, name, in, size, alive);
         } catch (Library.StoreException e) {
             throw new HttpError(507, e.getMessage());
         } finally {

@@ -179,7 +179,7 @@ public class AppTest {
         Player.get().setSleep(30);
         shot(NowPlayingActivity.class);
         for (Class<? extends Activity> c : Arrays.asList(QueueActivity.class, GroupActivity.class, EqualizerActivity.class, LyricsActivity.class,
-                ImportActivity.class, RadioActivity.class, PodcastsActivity.class)) shot(c);
+                ImportActivity.class, PhoneMusicActivity.class, RadioActivity.class, PodcastsActivity.class)) shot(c);
         Player.get().pause();
         android.content.Intent e = new android.content.Intent().putExtra("id", Library.get().list(false).get(0).id);
         save(Robolectric.buildActivity(EditActivity.class, e).setup().get());
@@ -603,6 +603,186 @@ public class AppTest {
         suffix = "-Start";
         shot(PartyActivity.class);
         suffix = "";
+    }
+
+    @Test
+    public void partyVotesAndRoles() throws Exception {
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(200000, 0));
+        songs("A", "B", "C", "D");
+        java.util.List<Library.Track> l = Library.get().songs();
+        Player p = Player.get();
+        p.playList(l, 0);
+        idle();
+        assertNull(Party.get().start());
+        party("GET", "state?rev=-1&guest=g1&name=Kim", null);
+        party("GET", "state?rev=-1&guest=g2&name=Jon", null);
+        assertEquals("409", party("POST", "vote?guest=g1&id=" + l.get(2).id, null)[0]); // ist ausgeschaltet
+        assertEquals("[A, B, C, D]", titles(p));
+        Party.get().setVoting(true);
+        assertEquals("200", party("POST", "vote?guest=g1&id=" + l.get(2).id, null)[0]);
+        assertEquals("200", party("POST", "vote?guest=g1&id=" + l.get(3).id, null)[0]);
+        assertEquals("200", party("POST", "vote?guest=g2&id=" + l.get(3).id, null)[0]);
+        assertEquals("409", party("POST", "vote?guest=fremd&id=" + l.get(3).id, null)[0]);
+        assertEquals("409", party("POST", "vote?guest=g1&id=" + l.get(0).id, null)[0]); // läuft schon
+        assertEquals("[A, D, C, B]", titles(p));
+        JSONObject q = new JSONObject(party("GET", "state?rev=-1&guest=g2", null)[1]).getJSONArray("queue").getJSONObject(1);
+        assertEquals("1 false", q.getInt("votes") + " " + q.getBoolean("mine"));
+        shot(QueueActivity.class);
+        party("POST", "vote?guest=g1&id=" + l.get(3).id, null); // zurückgenommen
+        party("POST", "vote?guest=g2&id=" + l.get(3).id, null);
+        assertEquals("[A, C, D, B]", titles(p));
+        p.next();
+        idle();
+        assertEquals(0, Party.get().votes(l.get(2).id));
+
+        assertEquals("", new JSONObject(party("GET", "state?rev=-1&guest=g1", null)[1]).getString("role"));
+        Party.get().setOrchestra(true);
+        assertEquals("left", Effects.role());
+        assertEquals("right", new JSONObject(party("GET", "state?rev=-1&guest=g1", null)[1]).getString("role"));
+        assertEquals("left", new JSONObject(party("GET", "state?rev=-1&guest=g2", null)[1]).getString("role"));
+        Effects.setRole("bass");
+        suffix = "-Orchester";
+        shot(PartyActivity.class);
+        suffix = "";
+        Party.get().stop();
+        assertEquals("all", Effects.role());
+        Party.get().setVoting(false);
+    }
+
+    @Test
+    public void sharePlaylist() throws Exception {
+        songs("Eins", "Zwei");
+        Library lib = Library.get();
+        java.util.List<Library.Track> l = lib.songs();
+        lib.edit(l.get(0), "Erstes Lied", "Mila", "Album");
+        File dir = new File(RuntimeEnvironment.getApplication().getCacheDir(), "share");
+        File zip = Share.zip(dir, "Meine / Liste", l);
+        assertEquals("Meine - Liste.pocketmusic.zip", zip.getName());
+        assertEquals("L\n1. Mila – Erstes Lied\n2. Zwei", Share.text("L", l));
+        // schon da: nichts doppelt, aber die Playlist
+        assertEquals("Meine / Liste", Share.unpack(new java.io.FileInputStream(zip), n -> { }));
+        assertEquals(2, lib.count(false));
+        assertEquals(2, Playlists.get().tracks(Playlists.get().find("Meine / Liste")).size());
+        // auf einem anderen Handy
+        for (Library.Track t : l) lib.delete(t);
+        idle();
+        assertEquals(0, lib.count(false));
+        String name = Share.unpack(new java.io.FileInputStream(zip), n -> { });
+        assertEquals("Meine / Liste (2)", name);
+        java.util.List<Library.Track> got = Playlists.get().tracks(Playlists.get().find(name));
+        assertEquals("Erstes Lied Mila", got.get(0).title + " " + got.get(0).artist);
+        // kein Ausbruch aus dem Ordner
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+        java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(b);
+        z.putNextEntry(new java.util.zip.ZipEntry("../../boese.mp3"));
+        z.write(1);
+        z.close();
+        Share.unpack(new java.io.ByteArrayInputStream(b.toByteArray()), n -> { });
+        assertTrue(new File(lib.dir(false), "boese.mp3").exists());
+        android.content.ContentProvider p = Robolectric.setupContentProvider(Share.class, "de.pocketmusic.app.share");
+        assertEquals("audio/mpeg", p.getType(Share.uri(got.get(0))));
+        android.database.Cursor c = p.query(Share.uri(got.get(0)), null, null, null, null);
+        assertTrue(c.moveToFirst());
+        assertEquals("Eins.mp3", c.getString(0));
+        try {
+            p.openFile(android.net.Uri.parse("content://de.pocketmusic.app.share/list/..%2F..%2Fshared_prefs%2Fserver.xml"), "r");
+            org.junit.Assert.fail();
+        } catch (java.io.FileNotFoundException expected) {
+            // gut
+        }
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, Share.uri(got.get(0)));
+        save(Robolectric.buildActivity(ReceiveActivity.class, i).setup().get());
+    }
+
+    @Test
+    public void importSorting() {
+        PhoneMusicActivity.Song a = new PhoneMusicActivity.Song(), b = new PhoneMusicActivity.Song();
+        a.title = "Zebra"; a.artist = "AC/DC"; a.album = "../x"; a.folder = "Download"; a.added = 1;
+        b.title = "Äpfel"; b.artist = "Zoe"; b.added = 2;
+        assertEquals("AC-DC/-x", PhoneMusicActivity.dir(a, 0));
+        assertEquals("Zoe/Ohne Album", PhoneMusicActivity.dir(b, 0));
+        assertEquals("AC-DC", PhoneMusicActivity.dir(a, 1));
+        assertEquals("Download", PhoneMusicActivity.dir(a, 2));
+        java.util.List<PhoneMusicActivity.Song> l = Arrays.asList(a, b);
+        PhoneMusicActivity.sort(l, 0);
+        assertEquals("Äpfel", l.get(0).title);
+        PhoneMusicActivity.sort(l, 1);
+        assertEquals("Zebra", l.get(0).title);
+        PhoneMusicActivity.sort(l, 4);
+        assertEquals("Äpfel", l.get(0).title);
+    }
+
+    private static org.robolectric.fakes.RoboCursor phoneSongs() {
+        org.robolectric.fakes.RoboCursor c = new org.robolectric.fakes.RoboCursor();
+        c.setColumnNames(Arrays.asList("_id", "_display_name", "title", "artist", "album", "duration", "_size", "date_added", "_data"));
+        c.setResults(new Object[][]{
+                {1L, "berg.mp3", "Bergwind", "Tal", "Gipfel", 200000L, 4000L, 5L, "/storage/emulated/0/Music/berg.mp3"},
+                {2L, "abend.mp3", "Abendlicht", "<unknown>", "", 180000L, 5000L, 9L, "/storage/emulated/0/Download/abend.mp3"},
+                {3L, "ping.mp3", "Ping", "", "", 2000L, 100L, 1L, "/storage/emulated/0/Notifications/ping.mp3"}});
+        return c;
+    }
+
+    @Test
+    public void importFromPhone() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_MEDIA_AUDIO);
+        org.robolectric.shadows.ShadowContentResolver r = Shadows.shadowOf(app.getContentResolver());
+        android.net.Uri all = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+        r.setCursor(all, phoneSongs());
+        r.registerInputStream(android.content.ContentUris.withAppendedId(all, 1), new java.io.ByteArrayInputStream(new byte[4000]));
+        r.registerInputStream(android.content.ContentUris.withAppendedId(all, 2), new java.io.ByteArrayInputStream(new byte[5000]));
+        PhoneMusicActivity a = Robolectric.buildActivity(PhoneMusicActivity.class).setup().get();
+        android.widget.ListView list = find(a.getWindow().getDecorView());
+        until(() -> list.getAdapter().getCount() == 2); // ohne den Hinweiston
+        suffix = "-Liste";
+        save(a);
+        suffix = "";
+        r.setCursor(all, phoneSongs()); // ein Test-Cursor lässt sich nur einmal lesen
+        java.util.List<PhoneMusicActivity.Song> l = PhoneMusicActivity.find(app);
+        assertEquals(2, l.size());
+        PhoneMusicActivity.sort(l, 0);
+        Playlists.Playlist p = Playlists.get().create("Vom Handy");
+        ImportActivity.start(a, l, 0, p);
+        until(() -> !ImportActivity.busy() && Playlists.get().tracks(p).size() == 2);
+        assertEquals("[Music/Unbekannter Interpret/Ohne Album/abend.mp3, Music/Tal/Gipfel/berg.mp3]", p.items.toString());
+        r.setCursor(all, phoneSongs());
+        assertEquals(0, PhoneMusicActivity.find(app).size()); // beim zweiten Mal ist nichts mehr neu
+    }
+
+    /** Der echte Abgleich der Linux-Version gegen den echten Server der App */
+    @Test
+    public void syncWithPc() throws Exception {
+        assertEquals("lied.mp3|5", Sync.key("Lied (2).mp3", 5));
+        assertEquals("A/B", Sync.dir("../A/./B/"));
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(200000, 0));
+        assertEquals("401", call("POST", "/sync/state", WebServer.get().pin(), null)[0]);
+        songs("Handy");
+        byte[] own = new byte[2000];
+        assertEquals("201", call("PUT", "/api/upload?name=Beide.mp3", WebServer.get().pin(), own)[0]);
+        File script = new File("../linux/tests/sync_with_app.py");
+        java.nio.file.Path tmp = Files.createTempDirectory("pc");
+        Process p = new ProcessBuilder("python3", script.getPath(), tmp.toString(), WebServer.get().pin()).redirectErrorStream(true).start();
+        java.io.BufferedReader out = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
+        java.util.List<String> log = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        client.submit((Callable<Void>) () -> {
+            for (String s; (s = out.readLine()) != null; ) log.add(s);
+            return null;
+        });
+        until(() -> log.contains("ABGEGLICHEN") || !p.isAlive());
+        assertTrue(log.toString(), log.contains("ABGEGLICHEN"));
+        assertTrue(new File(Library.get().dir(false), "Ordner/PC Lied.mp3").exists());
+        assertEquals(3, Library.get().count(false));
+        until(() -> "PC Lied".equals(Sync.offer()));
+        shot(MainActivity.class);
+        assertTrue(Sync.takeOver()); // vom PC übernehmen
+        until(() -> Player.get().pos() >= 61);
+        assertEquals("PC Lied", Player.get().current().display());
+        until(() -> log.contains("PC PAUSE"));
+        until(() -> log.contains("FERTIG") || !p.isAlive()); // und zurück an den PC
+        assertTrue(log.toString(), log.contains("FERTIG"));
+        assertFalse(Player.get().isPlaying());
+        shot(WifiActivity.class);
+        Sync.unpair();
     }
 
     private static String titles(Player p) {

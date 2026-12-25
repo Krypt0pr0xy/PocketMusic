@@ -14,7 +14,9 @@ public final class App extends Application {
     public void onCreate() {
         super.onCreate();
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
-            @Override public void onActivityStarted(Activity a) { started++; }
+            @Override public void onActivityStarted(Activity a) {
+                if (started++ == 0) Sync.wake();
+            }
             @Override public void onActivityStopped(Activity a) { started--; }
             @Override public void onActivityCreated(Activity a, Bundle b) {}
             @Override public void onActivityResumed(Activity a) {}
@@ -34,6 +36,8 @@ public final class App extends Application {
         Downloader.get().init(this);
         Player.init(this);
         Party.get().init(this);
+        Sync.init(this);
+        Share.init(this);
         Guest.get().init(this);
     }
 }

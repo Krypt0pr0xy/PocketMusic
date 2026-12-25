@@ -19,7 +19,15 @@ public final class QueueActivity extends BaseActivity {
         screen("Warteschlange");
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         list = fill(Ui.list(this));
-        adapter = RowAdapter.tracks(this);
+        final RowAdapter<Track> plain = RowAdapter.tracks(this);
+        adapter = new RowAdapter<Track>(this, false) {
+            @Override
+            void bind(Track t, Holder h) {
+                plain.bind(t, h);
+                int v = Party.get().active() && Party.get().voting() ? Party.get().votes(t.id) : 0;
+                if (v > 0) h.sub.setText((v == 1 ? "1 Stimme" : v + " Stimmen") + "  ·  " + h.sub.getText());
+            }
+        };
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> Player.get().jump(i));
         list.setOnItemLongClickListener((p, v, i, id) -> {

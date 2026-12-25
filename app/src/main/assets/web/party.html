@@ -20,6 +20,7 @@ button,.btn{display:block;width:100%;font:inherit;text-align:center;text-decorat
 button.main{background:var(--fill);color:var(--on);border-color:var(--fill)}
 button:focus-visible,input:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input[type=text],input[type=search]{font:inherit;padding:9px;border-radius:var(--r);border:1px solid var(--dim);background:var(--bg);color:inherit;width:100%}
+select{font:inherit;color:var(--onbtn);background:var(--btn);border:1px solid var(--line);border-radius:var(--r);padding:9px;min-height:44px;width:100%}
 input[type=range]{width:100%;accent-color:var(--accent)}
 ul{list-style:none;margin:0;padding:0}
 li{padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
@@ -50,6 +51,8 @@ li div{min-height:44px}
   <button id="mute">Hier anhalten</button>
   <label class="muted" for="ahead" id="aheadText" style="display:block;margin-top:12px"></label>
   <input type="range" id="ahead" min="-400" max="400" step="20" value="0">
+  <label class="muted" for="role">Dieses Gerät spielt</label>
+  <select id="role"><option value="">Wie vom Gastgeber verteilt</option><option value="all">Alles</option><option value="left">Links</option><option value="right">Rechts</option><option value="bass">Bass</option><option value="treble">Höhen</option></select>
 </section>
 <section>
   <h2>Lied hinzufügen</h2>
@@ -60,7 +63,7 @@ li div{min-height:44px}
   <div class="muted" id="sent" role="status"></div>
 </section>
 <section>
-  <h2>Als Nächstes</h2>
+  <h2 id="nextTitle">Als Nächstes</h2>
   <ul id="queue"></ul>
 </section>
 </div>
@@ -69,11 +72,13 @@ li div{min-height:44px}
 
 <script>
 /* Seite für Gäste ohne App. Schnittstelle: siehe docs/SPEC.md, „Gemeinsam hören“ */
-const $ = id => document.getElementById(id), audio = $('audio');
+const $ = id => document.getElementById(id), plain = $('audio'), second = new Audio();
+let audio = plain;
 const theme = /*THEME*/null;
 if (theme) for (const p in theme) document.documentElement.style.setProperty(p, theme[p]);
 const base = location.pathname.replace(/\/$/, ''), guest = Math.random().toString(36).slice(2) + Date.now().toString(36);
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) {} return null; };
+let role = null, ctx = null, fx = null;
 let state = null, clock = null, muted = false, over = false, all = [], loaded = '', jumped = 0, drift = 0, lead = 0;
 const blobs = {}, loading = {};
 
@@ -116,11 +121,39 @@ async function load(id) {
     blobs[id] = URL.createObjectURL(b);
   } catch (_) {} finally { delete loading[id]; }
 }
-const target = () => (state.pos + (state.playing ? (performance.now() + clock - state.at) * state.speed : 0) + +$('ahead').value) / 1000;
+/* Lautsprecher-Rollen laufen über ein zweites Abspielelement mit Web-Audio; Streams von fremden Seiten gehen dort nicht. */
+function prepareRoles() { // muss beim Antippen passieren, sonst bleibt der Ton gesperrt
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    ctx = new Ctx();
+    fx = {src: ctx.createMediaElementSource(second), split: ctx.createChannelSplitter(2), mono: ctx.createGain(), filter: ctx.createBiquadFilter(), more: ctx.createBiquadFilter()};
+    fx.mono.channelCount = 1; fx.mono.channelCountMode = 'explicit';
+    fx.src.connect(fx.split);
+}
+function pickRole() {
+  const want = role || state.role || 'all', wantFx = want !== 'all' && !state.url && !!ctx;
+  if (wantFx) {
+    if (ctx.state === 'suspended') ctx.resume();
+    if (fx.role !== want) {
+      fx.role = want;
+      fx.src.disconnect(); fx.split.disconnect(); fx.mono.disconnect(); fx.filter.disconnect(); fx.more.disconnect();
+      if (want === 'left' || want === 'right') { fx.src.connect(fx.split); fx.split.connect(fx.mono, want === 'left' ? 0 : 1); fx.mono.connect(ctx.destination); }
+      else {
+        for (const f of [fx.filter, fx.more]) { f.type = want === 'bass' ? 'lowpass' : 'highpass'; f.frequency.value = 250; }
+        fx.src.connect(fx.filter); fx.filter.connect(fx.more); fx.more.connect(ctx.destination);
+      }
+    }
+  }
+  const now = wantFx ? second : plain;
+  if (now !== audio) { audio.pause(); audio = now; loaded = ''; }
+}
+const target = () => (state.pos + (state.playing ? (performance.now() + clock - state.at) * state.speed : 0) + +$('ahead').value
+  + (audio === second ? ((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000 : 0)) / 1000;
 
 function sync() {
   if (!state || over) return;
   const s = state, src = s.url || blobs[s.id];
+  pickRole();
   $('now').textContent = s.title || (s.video ? 'Video' : 'Nichts ausgewählt');
   $('artist').textContent = s.artist || '';
   $('info').textContent = !s.id ? s.host : !src ? 'Lädt das Lied …' : (s.playing ? s.live ? 'Live' : time(Math.max(0, target())) + ' / ' + time(s.dur / 1000) : 'Angehalten') + '  ·  ' + s.host;
@@ -157,6 +190,7 @@ function sync() {
 }
 
 function showQueue() {
+  $('nextTitle').textContent = state.voting ? 'Als Nächstes: stimm ab' : 'Als Nächstes';
   $('queue').replaceChildren(...state.queue.map(q => {
     const li = document.createElement('li'), m = document.createElement('div');
     li.textContent = q.title;
@@ -164,6 +198,13 @@ function showQueue() {
     m.style.minHeight = 0;
     m.textContent = [q.artist, q.by && 'von ' + q.by].filter(Boolean).join('  ·  ');
     li.append(m);
+    if (state.voting) {
+      const b = document.createElement('button');
+      b.textContent = (q.mine ? '✓ ' : '') + (q.votes === 1 ? '1 Stimme' : q.votes + ' Stimmen');
+      b.setAttribute('aria-pressed', q.mine);
+      b.onclick = () => { b.disabled = true; call('/vote?guest=' + guest + '&id=' + q.id, {method: 'POST'}).catch(e => { b.disabled = false; $('sent').textContent = e.message; }); };
+      li.prepend(b);
+    }
     return li;
   }));
   if (!state.queue.length) $('queue').textContent = 'Die Warteschlange ist leer.';
@@ -215,8 +256,9 @@ async function talk() {
 $('go').onclick = () => {
   store('name', $('name').value.trim());
   // Ohne Tippen darf keine Webseite Ton abspielen: ein leiser Anfang schaltet das Abspielen frei
-  audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
-  audio.play().catch(() => {});
+  prepareRoles();
+  for (const a of [plain, second]) { a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+  a.play().catch(() => {}); }
   $('start').hidden = true;
   $('room').hidden = false;
   showAhead();
@@ -226,6 +268,7 @@ $('go').onclick = () => {
 };
 $('mute').onclick = () => { muted = !muted; showMute(); sync(); };
 $('ahead').oninput = () => { showAhead(); store('ahead', $('ahead').value); };
+$('role').onchange = () => { role = $('role').value || null; sync(); };
 $('search').oninput = showSongs;
 $('pick').onclick = () => $('file').click();
 $('file').onchange = async () => {

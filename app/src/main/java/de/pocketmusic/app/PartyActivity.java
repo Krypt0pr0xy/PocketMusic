@@ -64,12 +64,38 @@ public final class PartyActivity extends BaseActivity implements Party.Listener 
         a.setTextIsSelectable(true);
         add(a);
         members = add(Ui.text(this, "", 16, Ui.TEXT));
+        add(Ui.toggle(this, "Gäste stimmen über die Reihenfolge ab", Party.get().voting(), v -> Party.get().setVoting(v)));
+        add(Ui.toggle(this, "Orchester: mehrere Handys, ein Klang", Party.get().orchestra(), v -> {
+            Party.get().setOrchestra(v);
+            build();
+        }));
+        if (Party.get().orchestra()) {
+            add(Ui.text(this, "Dieses Handy spielt:", 14, Ui.MUTED));
+            add(roles(this, Effects::setRole));
+            add(Ui.text(this, "Die Gäste bekommen abwechselnd rechts und links und können es bei sich ändern. Stell die Handys entsprechend auf.", 14, Ui.MUTED));
+        }
         add(Ui.row(this, Ui.button(this, "Musik wählen", false, v -> startActivity(new Intent(this, MusicActivity.class))),
                 Ui.button(this, "Warteschlange", false, v -> startActivity(new Intent(this, QueueActivity.class)))));
         add(Ui.button(this, "Runde beenden", true, v -> Party.get().stop()));
         add(Ui.text(this, "Du steuerst die Musik. Gäste können Lieder hinzufügen, auch von ihrem eigenen Handy. "
                 + "Nach der Runde werden diese Lieder überall gelöscht.", 14, Ui.MUTED));
         showMembers();
+    }
+
+    /** Auswahl der Lautsprecher-Rolle */
+    static LinearLayout roles(BaseActivity a, final Ui.Callback<String> chosen) {
+        final android.widget.Button[] b = new android.widget.Button[Effects.ROLES.length];
+        for (int i = 0; i < b.length; i++) {
+            final int n = i;
+            b[i] = Ui.chip(a, Effects.ROLE_NAMES[i], Effects.ROLES[i].equals(Effects.role()), v -> {
+                chosen.run(Effects.ROLES[n]);
+                for (int k = 0; k < b.length; k++) Ui.chip(b[k], k == n);
+            });
+            b[i].setPadding(0, 0, 0, 0);
+            b[i].setTextSize(13);
+            b[i].setSingleLine(true);
+        }
+        return Ui.row(a, b);
     }
 
     private void choose() {

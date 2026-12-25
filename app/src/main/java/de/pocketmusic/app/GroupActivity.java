@@ -21,6 +21,7 @@ public final class GroupActivity extends BaseActivity {
         key = getIntent().getStringExtra("key");
         if (key == null) key = "songs";
         screen(Lists.title(key));
+        action(R.drawable.ic_share, "Teilen", v -> Share.playlist(this, Lists.title(key), adapter.items));
         adapter = RowAdapter.tracks(this);
         TrackList.Open open = TrackList.player(this, adapter);
         add(Ui.row(this, Ui.button(this, "Abspielen", true, v -> open.at(0)),

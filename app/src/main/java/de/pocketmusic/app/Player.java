@@ -99,8 +99,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 if (f >= 1) {
                     endFade();
                 } else {
-                    fading.setVolume((1 - f) * duck, (1 - f) * duck);
-                    mp.setVolume(f * duck, f * duck);
+                    Effects.volume(fading, (1 - f) * duck);
+                    Effects.volume(mp, f * duck);
                 }
                 Ui.MAIN.postDelayed(this, 60);
                 return;
@@ -381,6 +381,35 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         return true;
     }
 
+    /** Spielt ab einer bestimmten Stelle */
+    void playAt(List<Track> list, int i, int ms) {
+        playList(list, i);
+        if (current() == null) return;
+        if (prepared) mp.seekTo(ms);
+        startMs = ms;
+        savePosition();
+    }
+
+    /** Neue Reihenfolge für alles nach dem laufenden Titel */
+    void arrange(List<Track> next) {
+        if (index < 0 || order.subList(index + 1, order.size()).equals(next)) return;
+        List<Track> l = new ArrayList<>(order.subList(0, index + 1));
+        l.addAll(next);
+        order.clear();
+        order.addAll(l);
+        if (!shuffle) {
+            base.clear();
+            base.addAll(order);
+        }
+        saveQueue();
+        changed();
+    }
+
+    /** Lautsprecher-Rolle beim gemeinsamen Hören geändert */
+    void roleChanged() {
+        if (mp != null && fading == null) Effects.volume(mp, duck);
+    }
+
     /** Ist wirklich etwas zu hören, also nicht nur am Laden? */
     boolean sounding() { return playing && prepared && video == null; }
 
@@ -559,10 +588,10 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         if (fade) {
             fading = old;
             fadeStart = SystemClock.elapsedRealtime();
-            mp.setVolume(0, 0);
+            Effects.volume(mp, 0);
         } else {
             old.release();
-            mp.setVolume(duck, duck);
+            Effects.volume(mp, duck);
         }
         applied = 1;
         startPlayer();
@@ -574,7 +603,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         if (fading == null) return;
         fading.release();
         fading = null;
-        if (mp != null) mp.setVolume(duck, duck);
+        if (mp != null) Effects.volume(mp, duck);
     }
 
     private void startFader() {
@@ -625,7 +654,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         }
         if (m != mp) return;
         prepared = true;
-        mp.setVolume(duck, duck);
+        Effects.volume(mp, duck);
         if (startMs > 0) mp.seekTo(startMs);
         if (playing) startPlayer();
         changed();
@@ -725,12 +754,12 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                 duck = 0.2f;
-                if (mp != null) mp.setVolume(duck, duck);
+                if (mp != null) Effects.volume(mp, duck);
                 break;
             case AudioManager.AUDIOFOCUS_GAIN:
                 hasFocus = true;
                 duck = 1;
-                if (mp != null) mp.setVolume(duck, duck);
+                if (mp != null) Effects.volume(mp, duck);
                 boolean go = resumeOnGain && video == null;
                 resumeOnGain = false;
                 if (go) play();

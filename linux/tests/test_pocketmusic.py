@@ -114,6 +114,17 @@ class ApiTest(Base):
         self.control("foo", expect=400)
         self.control("volume", "101", expect=400)
 
+    def test_sync_plan(self):
+        from pocketmusic import sync
+        f = lambda n, s: {"name": n, "size": s}
+        self.assertEqual("lied.mp3|5", sync.key("Lied (2).mp3", 5))
+        phone, pc = [f("a.mp3", 1), f("b.mp3", 2), f("alt.mp3", 9)], [f("A.mp3", 1), f("b.mp3", 3)]
+        down, up, both = sync.plan(phone, pc, {"alt.mp3|9"}, "both")  # „alt“ war schon auf beiden, am PC gelöscht
+        self.assertEqual(([f("b.mp3", 2)], [f("b.mp3", 3)], {"a.mp3|1"}), (down, up, both))
+        self.assertEqual([], sync.plan(phone, pc, set(), "down")[1])
+        self.assertEqual([], sync.plan(phone, pc, set(), "up")[0])
+        self.assertEqual(404, self.call("GET", "api/sync")[0])
+
     def test_srf(self):
         from pocketmusic import downloader as d
         self.assertTrue(d.SRF.match("https://www.srf.ch/audio/maloney/der-klabautermann?id=AUDI20261004_NR_0002#played"))

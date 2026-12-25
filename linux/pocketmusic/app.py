@@ -15,6 +15,7 @@ from . import resources  # noqa: E402
 from .library import Library  # noqa: E402
 from .player import Player  # noqa: E402
 from .server import Server  # noqa: E402
+from .sync import Sync  # noqa: E402
 
 APP_ID = "de.pocketmusic.PocketMusic"
 RAW = "https://raw.githubusercontent.com/Krypt0pr0xy/PocketMusic/apk/"
@@ -58,12 +59,15 @@ class App(Gtk.Application):
         self.player = Player(os.path.join(GLib.get_user_data_dir(), "pocketmusic", "state.json"))
         lib = Library(user_dir(GLib.UserDirectory.DIRECTORY_MUSIC, "Music"),
                       user_dir(GLib.UserDirectory.DIRECTORY_VIDEOS, "Videos"))
-        self.server = Server(lib, self.player, lambda p: Gio.File.new_for_path(p).trash(None), self.css)
+        self.sync = Sync(lib, self.player, os.path.join(GLib.get_user_config_dir(), "pocketmusic", "sync.json"))
+        self.server = Server(lib, self.player, lambda p: Gio.File.new_for_path(p).trash(None), self.css, self.sync)
+        self.sync.start()
         self.server.start()
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.quit)
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, self.quit)
 
     def do_shutdown(self):
+        self.sync.close()
         self.server.shutdown()
         self.player.close()
         Gtk.Application.do_shutdown(self)

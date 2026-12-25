@@ -17,7 +17,7 @@ import android.widget.TextView;
 /** Startseite, auch als Startbildschirm des Handys nutzbar. */
 public final class MainActivity extends BaseActivity {
     private static boolean asked;
-    private Button wifi, party;
+    private Button wifi, party, fromPc;
     private ImageButton toggle;
     private LinearLayout tiles;
     private TextView music, videos, playlists, radio, podcasts, title;
@@ -44,6 +44,13 @@ public final class MainActivity extends BaseActivity {
         add(Ui.row(this, Ui.button(this, "Link laden", false, v -> open(DownloadActivity.class)),
                 Ui.button(this, "Importieren", false, v -> open(ImportActivity.class))));
 
+        fromPc = add(Ui.button(this, "", true, v -> {
+            if (Sync.takeOver()) open(NowPlayingActivity.class);
+            else Ui.toast(this, "Dieses Lied ist noch nicht auf dem Handy. Es kommt mit dem nächsten Abgleich.");
+        }));
+        fromPc.setTextSize(15);
+        fromPc.setSingleLine(true);
+        fromPc.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         LinearLayout mini = new LinearLayout(this);
         mini.setGravity(Gravity.CENTER_VERTICAL);
         mini.setBackground(Ui.box(this, Ui.SURFACE, Ui.SURFACE_PRESSED));
@@ -115,10 +122,18 @@ public final class MainActivity extends BaseActivity {
         return count;
     }
 
+    /** Am PC läuft etwas: hier an derselben Stelle weiterhören */
+    private void showPc() {
+        String s = Sync.offer();
+        fromPc.setVisibility(s == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (s != null) fromPc.setText("Vom PC weiterhören: " + s);
+    }
+
     private static void label(TextView t, int n, String one, String many) { t.setText(n + " " + (n == 1 ? one : many)); }
 
     @Override
     public void onLibraryChanged() {
+        showPc();
         label(radio, Radio.get().stations().size(), "Sender", "Sender");
         label(podcasts, Podcasts.get().all().size(), "Abo", "Abos");
         label(music, Library.get().songs().size(), "Titel", "Titel");
@@ -132,6 +147,7 @@ public final class MainActivity extends BaseActivity {
         Library.Track t = Player.get().current();
         title.setText(t == null ? "Nichts ausgewählt" : t.display());
         Ui.playing(toggle, Player.get().isPlaying());
+        showPc();
     }
 
     @Override

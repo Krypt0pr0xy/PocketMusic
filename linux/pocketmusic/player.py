@@ -211,11 +211,25 @@ class Player:
             return {"title": title, "playing": playing, "pos": int(pos), "dur": int(dur), "vol": round(s["volume"]),
                     "volMax": 100, "shuffle": s["shuffle"], "repeat": s["repeat"]}
 
-    def play_audio(self, paths, current):
+    def now(self):
+        """Das laufende oder angehaltene Lied: {path, title, pos, playing}, sonst None"""
+        s = self.status()
+        with self.lock:
+            path = self.state["current"]
+            if self.mode == "video" or not path:
+                return None
+            return {"path": path, "title": s["title"], "pos": self.state["pos"], "playing": s["playing"]}
+
+    def pause(self):
+        with self.lock:
+            if self.mode and self._alive():
+                self._cmd("set_property", "pause", True)
+
+    def play_audio(self, paths, current, pos=0):
         with self.lock:
             self._snapshot()
-            self.state.update(queue=paths, current=current, pos=0, dur=0)
-            self._open(paths, current, 0, True, "audio")
+            self.state.update(queue=paths, current=current, pos=pos, dur=0)
+            self._open(paths, current, pos, True, "audio")
 
     def play_video(self, path):
         with self.lock:

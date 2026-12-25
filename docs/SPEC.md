@@ -33,9 +33,10 @@ Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton
 10. **Freie Musik:** Suche im Internet Archive, nur Werke mit Creative-Commons-Lizenz oder gemeinfreie. Dateien einzeln oder zusammen laden.
 11. **Radio:** Sendersuche über radio-browser.info oder eigene Adresse, Sender merken.
 12. **Podcasts:** Suche über Apple Podcasts oder Feed-Adresse, abonnieren, Folgen direkt hören oder laden. Auf Wunsch lädt die App neue Folgen beim Öffnen selbst (nur WLAN, höchstens alle 6 Stunden, höchstens drei je Podcast). Geladene Folgen liegen in `Music/Podcasts` und zählen nicht zu „Alle Titel“.
-13. **Importieren:** kopiert Dateien oder ganze Ordner vom Handy über die Android-Dateiauswahl, ohne Berechtigung.
+13. **Importieren:** „Musik auf dem Handy finden“ zeigt alle Lieder des Handys (ab 30 Sekunden, ohne schon Vorhandenes), sortierbar nach Titel, Interpret, Album, Ordner und Datum. Die Auswahl wird kopiert, auf Wunsch in Ordner nach Interpret und Album und in eine Playlist. Dafür fragt Android nach dem Zugriff auf Musik. Dateien oder ganze Ordner gehen auch über die Android-Dateiauswahl, ohne Berechtigung.
 14. **Songtext und Untertitel:** `.lrc` neben der Musikdatei, `.srt` oder `.vtt` neben dem Video, jeweils mit gleichem Namen. Songtexte holt die App auf Knopfdruck auch von lrclib.net.
 15. **Gemeinsam hören:** Runde starten (QR-Code, Code, Gäste) oder suchen und beitreten. Gäste sehen Titel und Warteschlange, geben Lieder dazu und gleichen den Ton für Bluetooth-Kopfhörer ab.
+16. **Teilen:** Lieder über das Teilen-Menü von Android. Playlists als ZIP-Datei mit den Liedern und `playlist.json` (PocketMusic legt sie beim Empfänger wieder an), als einzelne Lieder oder als Text. Empfangene Musik wird erst nach Bestätigung gespeichert, siehe `Share.java`.
 
 Dazu ein Widget für den Startbildschirm. Bearbeitete Angaben und Cover speichert die App bei sich, die Dateien bleiben unverändert.
 
@@ -165,13 +166,31 @@ Alles liegt unter `/p/<Code>/`. Der Code hat 6 Ziffern, gilt nur für diese Rund
 | `GET songs` | Musik des Gastgebers |
 | `POST wish?id=&name=` | Lied des Gastgebers in die Warteschlange, 409 wenn es schon ansteht |
 | `PUT upload?file=&name=` | Lied vom Gast, höchstens 500 MB, 200 je Runde |
+| `POST vote?id=&guest=` | Stimme geben oder zurücknehmen, 409 wenn Abstimmen aus ist |
 | `GET leave?guest=` | abmelden |
 
 - **Steuerung:** nur der Gastgeber. Wünsche kommen der Reihe nach direkt hinter den laufenden Titel.
+- **Abstimmen** (schaltet der Gastgeber ein, voreingestellt aus): meiste Stimmen zuerst, bei Gleichstand bleibt die Reihenfolge. In den letzten 15 Sekunden eines Titels wird nicht mehr umsortiert, weil der nächste schon überall geladen ist.
+- **Orchester** (schaltet der Gastgeber ein): Jedes Handy spielt links, rechts, Bass, Höhen oder alles. Verteilt wird abwechselnd rechts und links, jeder kann seine Rolle ändern. Bass und Höhen trennt in der App der Equalizer des Handys bei 250 Hz, im Browser ein Filter.
 - **Takt:** Der Gast misst den Unterschied der Uhren (schnellste von 8 Messungen, alle 30 Sekunden) und lädt jede Datei ganz. Über 350 ms Abweichung springt er, darunter gleicht er mit höchstens 4 % Tempo aus. Vor Android 6 springt er ab 100 ms.
 - **Suche:** UDP-Rundruf auf Port 8082, die Antwort nennt Name und Port, nie den Code.
 - **Aufräumen:** Geladene Lieder liegen im Cache und werden am Ende der Runde und beim App-Start gelöscht.
 - Radio und Podcast-Streams öffnet jeder Gast selbst, dafür braucht er Internet; Radio läuft nicht im Takt. Videos werden nicht geteilt.
+
+### Abgleich mit dem PC und Weiterhören
+
+Die Linux-Version koppelt sich einmal mit Adresse und PIN (`POST /api/pair?name=` → `{token, id, name}`). Danach schickt sie bei `/sync/…` die Kopfzeile `X-Token`; der Schlüssel gilt nur dort, eine neue Kopplung ersetzt die alte. Ist die Adresse neu, sucht der PC das Handy per UDP-Rundruf (`PocketMusic-Sync?`, Port 8082).
+
+| Anfrage | Antwort |
+|---|---|
+| `POST /sync/state?pc=` | tauscht alle 3 Sekunden aus, was auf beiden Geräten läuft; `pause: true` hält den PC an |
+| `POST /sync/pause` | hält das Handy an |
+| `GET /sync/files`, `GET /sync/file?id=`, `PUT /sync/file?dir=&name=` | Liste, holen, schicken |
+
+- Verglichen wird nach Name (ohne „ (2)“) und Größe, der Ordner ist egal. Podcasts und Videos zählen nicht.
+- Es wird nur kopiert, nie gelöscht. Der PC merkt sich, was schon auf beiden war, deshalb kommt Gelöschtes nicht zurück.
+- Nach dem Koppeln steht zuerst nur da, was übertragen würde. „Automatisch“ vergleicht jede Minute.
+- Ist ein PC gekoppelt, schaltet sich der Webserver beim Öffnen der App im WLAN selbst ein und 15 Minuten nach der letzten Nutzung aus.
 
 ## 8. Web-Oberfläche
 

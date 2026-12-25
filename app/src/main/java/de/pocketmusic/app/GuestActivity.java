@@ -19,7 +19,9 @@ import java.util.List;
 
 /** Mithören bei einem Gastgeber */
 public final class GuestActivity extends BaseActivity implements Guest.Listener {
-    private TextView title, artist, info, ahead;
+    private TextView title, artist, info, ahead, next;
+    private LinearLayout roles;
+    private String shownRole = "";
     private Button mute;
     private RowAdapter<JSONObject> adapter;
     private final Runnable tick = new Runnable() {
@@ -63,14 +65,19 @@ public final class GuestActivity extends BaseActivity implements Guest.Listener 
         root.addView(s, new LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(this, 44)));
         showAhead();
         add(Ui.button(this, "Lied hinzufügen", true, v -> startActivity(new Intent(this, PartyAddActivity.class))));
-        add(Ui.section(this, "Als Nächstes"));
+        roles = Ui.column(this);
+        add(roles);
+        next = add(Ui.section(this, "Als Nächstes"));
         ListView list = fill(Ui.list(this));
+        list.setOnItemClickListener((p, v, i, id) -> vote(adapter.items.get(i)));
         adapter = new RowAdapter<JSONObject>(this, false) {
             @Override
             void bind(JSONObject o, Holder h) {
                 h.title.setText(o.optString("title"));
                 String by = o.optString("by"), a = o.optString("artist");
-                h.sub.setText(by.isEmpty() ? a : (a.isEmpty() ? "" : a + "  ·  ") + "von " + by);
+                int n = o.optInt("votes");
+                h.title.setTextColor(o.optBoolean("mine") ? Ui.ACCENT : Ui.TEXT);
+                h.sub.setText((voting() ? (n == 1 ? "1 Stimme" : n + " Stimmen") + (a.isEmpty() && by.isEmpty() ? "" : "  ·  ") : "") + (by.isEmpty() ? a : (a.isEmpty() ? "" : a + "  ·  ") + "von " + by));
             }
         };
         list.setAdapter(adapter);
@@ -92,6 +99,22 @@ public final class GuestActivity extends BaseActivity implements Guest.Listener 
         else if (Party.get().active()) new AlertDialog.Builder(this).setMessage("Deine eigene Runde beenden und hier mithören?")
                 .setPositiveButton("Ja", (d, w) -> Guest.get().join(link)).setNegativeButton("Nein", (d, w) -> finish()).show();
         else Guest.get().join(link);
+    }
+
+    private static boolean voting() {
+        JSONObject s = Guest.get().state();
+        return s != null && s.optBoolean("voting");
+    }
+
+    private void vote(final JSONObject o) {
+        if (!voting()) return;
+        new Thread(() -> {
+            try {
+                Guest.get().vote(o.optString("id"));
+            } catch (java.io.IOException | RuntimeException e) {
+                Ui.toast(this, "Die Stimme ist nicht angekommen.");
+            }
+        }, "party-vote").start();
     }
 
     private void showAhead() {
@@ -139,6 +162,12 @@ public final class GuestActivity extends BaseActivity implements Guest.Listener 
         JSONArray q = s == null ? null : s.optJSONArray("queue");
         for (int i = 0; q != null && i < q.length(); i++) l.add(q.optJSONObject(i));
         adapter.set(l);
+        next.setText(voting() ? "Als Nächstes: antippen gibt deine Stimme" : "Als Nächstes");
+        if (!shownRole.equals(Effects.role()) || roles.getChildCount() == 0) {
+            shownRole = Effects.role();
+            roles.removeAllViews();
+            roles.addView(PartyActivity.roles(this, r -> g.setRole(r)));
+        }
         showInfo();
     }
 }

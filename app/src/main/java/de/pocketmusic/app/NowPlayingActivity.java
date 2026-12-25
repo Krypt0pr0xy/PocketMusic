@@ -163,6 +163,7 @@ public final class NowPlayingActivity extends BaseActivity {
         final boolean file = t != null && t.file != null;
         final List<String> names = new ArrayList<>(Arrays.asList("Gemeinsam hören", "Einschlaf-Timer", "Equalizer"));
         if (Player.canSpeed()) names.add("Geschwindigkeit");
+        if (t != null) names.add("Teilen");
         if (file) names.addAll(Arrays.asList("Songtext", "Zu Playlist hinzufügen", "Angaben und Cover bearbeiten", "Titel löschen"));
         new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, i) -> {
             switch (names.get(i)) {
@@ -170,6 +171,7 @@ public final class NowPlayingActivity extends BaseActivity {
                 case "Einschlaf-Timer": sleepDialog(); break;
                 case "Equalizer": startActivity(new Intent(this, EqualizerActivity.class)); break;
                 case "Geschwindigkeit": speedDialog(); break;
+                case "Teilen": Share.tracks(this, Collections.singletonList(t)); break;
                 case "Songtext": startActivity(new Intent(this, LyricsActivity.class)); break;
                 case "Zu Playlist hinzufügen": Dialogs.addToPlaylist(this, Collections.singletonList(t), () -> { }); break;
                 case "Angaben und Cover bearbeiten": startActivity(new Intent(this, EditActivity.class).putExtra("id", t.id)); break;

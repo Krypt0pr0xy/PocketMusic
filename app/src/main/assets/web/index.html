@@ -91,6 +91,27 @@ progress{width:100%;accent-color:var(--accent)}
   <ul id="downloads"></ul>
 </section>
 
+<section id="sync" hidden>
+  <h2>Mit dem Handy abgleichen</h2>
+  <form class="row" id="pairForm">
+    <input type="search" class="grow" id="pairHost" placeholder="Adresse vom Handy, z. B. 192.168.1.20" aria-label="Adresse vom Handy" autocomplete="off" style="margin:0">
+    <input type="password" id="pairPin" inputmode="numeric" placeholder="PIN" aria-label="PIN" autocomplete="off">
+    <button class="main">Koppeln</button>
+  </form>
+  <p class="muted" id="pairHelp" style="margin:8px 0 0">Am Handy den „WLAN-Zugriff“ einschalten, dort stehen Adresse und PIN. Danach finden sich beide von selbst, sobald PocketMusic am Handy offen ist.</p>
+  <div id="paired" hidden>
+    <div class="row" id="phoneSong" style="margin-bottom:12px"><div class="grow name"><span id="phoneTitle"></span><div class="muted" id="phoneInfo"></div></div><button class="main" id="resume">Hier weiterhören</button></div>
+    <div class="muted" id="syncText" role="status"></div>
+    <div class="row" style="margin-top:12px">
+      <select id="syncWay" aria-label="Richtung"><option value="both">In beide Richtungen</option><option value="down">Nur Handy → PC</option><option value="up">Nur PC → Handy</option></select>
+      <label><input type="checkbox" id="syncAuto"> Automatisch</label>
+      <button id="syncRun">Jetzt abgleichen</button>
+      <button id="unpair">Kopplung aufheben</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">Es wird nur kopiert, nie gelöscht. Gelöschtes kommt nicht zurück.</p>
+  </div>
+</section>
+
 <section id="free">
   <h2>Freie Musik suchen</h2>
   <form class="row" id="freeForm">
@@ -148,9 +169,46 @@ function applyTheme(t) {
 applyTheme(/*THEME*/null);
 /* Linux-Version: der Server setzt hier true ein */
 const PC = /*PC*/false;
-if (PC) { $('app').append($('drop').parentNode, $('free')); $('lists').remove(); $('where').textContent = 'Auf diesem PC'; $('side').remove(); document.querySelector('#drop p').textContent = 'Musik oder Videos hierher ziehen, um sie in deine Sammlung zu kopieren'; }
+if (PC) { $('app').append($('sync'), $('drop').parentNode, $('free')); $('sync').hidden = false; $('lists').remove(); $('where').textContent = 'Auf diesem PC'; $('side').remove(); document.querySelector('#drop p').textContent = 'Musik oder Videos hierher ziehen, um sie in deine Sammlung zu kopieren'; }
 const demo = !/^https?:$/.test(location.protocol) || location.search === '?demo';
 let pin = sessionStorage.getItem('pin') || '', filter = 'audio', files = [], timer, dragging = null, free = Infinity;
+
+let syncRan = false, syncTimer;
+function drawSync(s) {
+  $('pairForm').hidden = $('pairHelp').hidden = s.paired;
+  $('paired').hidden = !s.paired;
+  if (!s.paired) { if (!$('pairHost').value) $('pairHost').value = s.host; if (s.text) $('pairHelp').textContent = s.text; return; }
+  $('phoneSong').hidden = !s.song;
+  if (s.song) { $('phoneTitle').textContent = s.song.title; $('phoneInfo').textContent = (s.song.playing ? 'Läuft am Handy' : 'Am Handy angehalten') + ' bei ' + time(s.song.pos); }
+  const c = s.counts, part = (n, b, to) => n ? n + (n === 1 ? ' Lied' : ' Lieder') + ' ' + to + ' (' + size(b) + ')' : '';
+  const open = c && !s.running ? [part(c.down, c.downSize, 'vom Handy'), part(c.up, c.upSize, 'zum Handy')].filter(Boolean).join(', ') : '';
+  $('syncText').textContent = s.phone + ': ' + (s.online ? s.text || (open ? 'Noch zu übertragen: ' + open : 'verbunden') : 'nicht erreichbar. Bitte PocketMusic am Handy öffnen.');
+  $('syncAuto').checked = s.auto;
+  if (document.activeElement !== $('syncWay')) $('syncWay').value = s.way;
+  $('syncRun').disabled = !s.online || s.running;
+  if (syncRan && !s.running) loadFiles().catch(fail);
+  syncRan = s.running;
+}
+async function pollSync() {
+  clearTimeout(syncTimer);
+  try { drawSync(await api('GET', '/api/sync')); } catch (_) {}
+  syncTimer = setTimeout(pollSync, 1500);
+}
+async function sync(cmd, q = {}) {
+  try { drawSync(await api('POST', '/api/sync', {cmd, ...q})); say(); return true; } catch (e) { fail(e); }
+}
+if (PC) {
+  $('pairForm').onsubmit = async e => {
+    e.preventDefault();
+    // Danach steht erst da, was übertragen würde; „Automatisch“ schaltet der Benutzer ein
+    if (await sync('pair', {host: $('pairHost').value, pin: $('pairPin').value})) $('pairPin').value = '';
+  };
+  $('syncAuto').onchange = () => sync('auto', {value: $('syncAuto').checked ? 1 : 0});
+  $('syncWay').onchange = () => { sync('way', {value: $('syncWay').value}); $('syncWay').blur(); };
+  $('syncRun').onclick = () => sync('run');
+  $('unpair').onclick = () => { if (confirm('Kopplung aufheben? Die Musik bleibt auf beiden Geräten.')) sync('unpair'); };
+  $('resume').onclick = async () => { $('resume').disabled = true; await sync('resume'); $('resume').disabled = false; refresh().catch(fail); };
+}
 
 const D = {
   s: {title:'Titel 1.mp3', playing:false, pos:0, dur:240, vol:8, volMax:15, shuffle:false, repeat:false, free:9.4e9},
@@ -391,7 +449,7 @@ async function start() {
   try {
     await loadFiles();
     if (!demo) sessionStorage.setItem('pin', pin);
-    $('login').hidden = true; $('app').hidden = false; say(); poll();
+    $('login').hidden = true; $('app').hidden = false; say(); poll(); if (PC) pollSync();
   } catch (e) { fail(e); showLogin(); }
 }
 $('demo').hidden = !demo;

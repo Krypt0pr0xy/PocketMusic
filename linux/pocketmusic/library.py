@@ -64,9 +64,9 @@ class Library:
             p = os.path.dirname(p)
         return shutil.disk_usage(p).free
 
-    def store(self, name, read, size):
+    def store(self, name, read, size, sub=""):
         """Schreibt nach <name>.part und benennt erst nach vollständigem Empfang um. size -1 = bis zum Ende."""
-        folder = self.dirs[kind(name)]
+        folder = os.path.join(self.dirs[kind(name)], sub) if sub else self.dirs[kind(name)]
         os.makedirs(folder, exist_ok=True)
         base, ext = os.path.splitext(name)
         with self.lock:

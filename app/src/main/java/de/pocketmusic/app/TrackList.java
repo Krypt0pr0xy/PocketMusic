@@ -135,6 +135,11 @@ final class TrackList {
                 a.onLibraryChanged();
             });
         }
+        names.add("Teilen");
+        run.add(() -> {
+            Share.tracks(a, l);
+            clear();
+        });
         names.add("Löschen");
         run.add(() -> Dialogs.delete(a, l, this::clear));
         new AlertDialog.Builder(a).setTitle(one != null ? one.display() : l.size() + " Dateien")

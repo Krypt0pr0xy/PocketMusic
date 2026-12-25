@@ -77,7 +77,9 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
     private boolean ready, seeking, ended;
     private long seekStart, lastJump, startedAt;
     private int seekTo;
-    private float speed = 1;
+    private float speed = 1, volume = 1;
+    /** Selbst gewählte Lautsprecher-Rolle, null = was der Gastgeber verteilt */
+    private String role;
     private double drift;
     private WifiManager.WifiLock wifi;
     private PowerManager.WakeLock wake;
@@ -111,6 +113,20 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
     void setAhead(int ms) {
         ahead = ms;
         ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("ahead", ms).apply();
+    }
+
+    void setRole(String r) {
+        role = r;
+        applyRole();
+    }
+
+    private void applyRole() {
+        String given = state == null ? "" : state.optString("role");
+        Effects.setRole(role != null ? role : given.isEmpty() ? "all" : given);
+    }
+
+    void roleChanged() {
+        if (mp != null) Effects.volume(mp, volume);
     }
 
     private void changed() {
@@ -178,11 +194,11 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
             DhcpInfo d = ((WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE)).getDhcpInfo();
             if (d != null && d.gateway != 0) to.add(ip(d.gateway)); // Gastgeber mit eigenem Hotspot
             if (d != null && d.ipAddress != 0 && d.netmask != 0) to.add(ip(d.ipAddress | ~d.netmask));
-            byte[] q = Party.QUESTION.getBytes(Library.UTF8), b = new byte[512];
+            byte[] q = Finder.PARTY.getBytes(Library.UTF8), b = new byte[512];
             for (int round = 0; round < 5; round++) {
                 for (InetAddress a : to) {
                     try {
-                        s.send(new DatagramPacket(q, q.length, a, Party.PORT));
+                        s.send(new DatagramPacket(q, q.length, a, Finder.PORT));
                     } catch (IOException ignored) {
                         // z. B. Rundruf im Netz gesperrt
                     }
@@ -229,6 +245,8 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
         base = link;
         info = "Verbindet …";
         muted = interrupted = clockKnown = false;
+        role = null;
+        volume = 1;
         focus();
         wifi = ((WifiManager) ctx.getSystemService(Context.WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "PocketMusic:guest");
         wifi.acquire();
@@ -249,6 +267,7 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
         info = why;
         Ui.MAIN.removeCallbacks(tick);
         release();
+        Effects.setRole("all");
         am.abandonAudioFocus(this);
         wifi.release();
         if (wake.isHeld()) wake.release();
@@ -284,6 +303,7 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
                 Ui.MAIN.post(() -> {
                     if (session != mine) return;
                     info = "";
+                    applyRole();
                     sync();
                     changed();
                 });
@@ -395,6 +415,19 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
         return l;
     }
 
+    void vote(String track) throws IOException {
+        HttpURLConnection c = open(ctx, base + "/vote?guest=" + id + "&id=" + track);
+        try {
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(0);
+            c.getOutputStream().close();
+            check(c);
+        } finally {
+            c.disconnect();
+        }
+    }
+
     void wish(Track t) throws IOException {
         String q = "?guest=" + id + "&name=" + Uri.encode(Party.name(ctx));
         boolean own = t.file != null;
@@ -445,7 +478,8 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
         if (change == AudioManager.AUDIOFOCUS_LOSS) mute(true);
         else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) interrupted = true;
         else if (change == AudioManager.AUDIOFOCUS_GAIN) interrupted = false;
-        if (mp != null) mp.setVolume(change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ? 0.2f : 1, change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ? 0.2f : 1);
+        volume = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ? 0.2f : 1;
+        roleChanged();
         if (active()) sync();
     }
 
@@ -462,6 +496,8 @@ final class Guest implements MediaPlayer.OnPreparedListener, MediaPlayer.OnError
         release();
         loaded = track;
         mp = new MediaPlayer();
+        if (Effects.session() > 0) mp.setAudioSessionId(Effects.session());
+        Effects.volume(mp, volume);
         mp.setOnPreparedListener(this);
         mp.setOnErrorListener(this);
         mp.setOnSeekCompleteListener(this);

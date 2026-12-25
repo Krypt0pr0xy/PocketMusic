@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import archive, library, resources
 from .downloader import Downloader
 from .player import PlayerError
+from .sync import SyncError
 
 RESERVE = 50 << 20
 
@@ -22,9 +23,10 @@ class HttpError(Exception):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, lib, player, trash, theme):
+    def __init__(self, lib, player, trash, theme, sync=None):
         """trash(path) legt eine Datei in den Papierkorb, theme() liefert die CSS-Variablen"""
         self.lib, self.player, self.trash, self.theme = lib, player, trash, theme
+        self.sync = sync
         self.downloads = Downloader(lib, RESERVE)
         self.pin = secrets.token_urlsafe(24)
         super().__init__(("127.0.0.1", 0), Handler)
@@ -66,6 +68,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, page.encode(), "text/html; charset=utf-8")
             route = {"GET /api/status": self.status, "GET /api/files": self.files, "POST /api/control": self.control,
                      "DELETE /api/files": self.delete, "PUT /api/upload": self.upload,
+                     "GET /api/sync": self.sync_state, "POST /api/sync": self.sync_do,
                      "GET /api/search": self.search, "GET /api/search/item": self.search,
                      "POST /api/download": self.download, "DELETE /api/download": self.cancel}.get(f"{self.command} {u.path}")
             if not u.path.startswith("/api/"):
@@ -87,6 +90,34 @@ class Handler(BaseHTTPRequestHandler):
     def status(self):
         s = self.server
         self._json(200, {**s.player.status(), "free": s.lib.free(), "theme": s.theme(), "downloads": s.downloads.list()})
+
+    def sync_state(self):
+        if not self.server.sync:
+            raise HttpError(404, "Adresse unbekannt.")
+        self._json(200, self.server.sync.status())
+
+    def sync_do(self):
+        s, cmd, value = self.server.sync, self.q.get("cmd"), self.q.get("value", "")
+        if not s:
+            raise HttpError(404, "Adresse unbekannt.")
+        try:
+            if cmd == "pair":
+                s.pair(self.q.get("host"), self.q.get("pin"))
+            elif cmd == "unpair":
+                s.unpair()
+            elif cmd == "run":
+                threading.Thread(target=s.run, daemon=True).start()
+            elif cmd == "auto":
+                s.set(auto=value == "1")
+            elif cmd == "way" and value in ("both", "down", "up"):
+                s.set(way=value)
+            elif cmd == "resume":
+                s.resume()
+            else:
+                raise HttpError(400, "Unbekannter Befehl.")
+        except SyncError as e:
+            raise HttpError(409, str(e)) from None
+        self._json(200, s.status())
 
     def files(self):
         self._json(200, [{k: v for k, v in f.items() if k != "path"} for f in self.server.lib.scan()])
