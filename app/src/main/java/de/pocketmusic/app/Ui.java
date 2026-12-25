@@ -324,6 +324,11 @@ final class Ui {
 
     static ListView list(Context c) {
         ListView l = new ListView(c);
+        style(l);
+        return l;
+    }
+
+    static void style(ListView l) {
         l.setDivider(new ColorDrawable(lines ? LINE : Color.TRANSPARENT));
         l.setDividerHeight(lines ? 1 : 0);
         l.setHeaderDividersEnabled(false);
@@ -331,7 +336,6 @@ final class Ui {
         l.setCacheColorHint(0);
         l.setFastScrollEnabled(true);
         l.setVerticalScrollBarEnabled(false);
-        return l;
     }
 
     static void toast(final Context c, final String s) {

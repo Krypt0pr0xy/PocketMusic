@@ -97,6 +97,7 @@ public final class SortActivity extends BaseActivity {
                 })));
         go = add(Ui.button(this, "", true, v -> {
             if (Sorter.busy()) Sorter.stop();
+            else if (adapter.items.isEmpty()) covers();
             else start();
         }));
     }
@@ -154,6 +155,12 @@ public final class SortActivity extends BaseActivity {
         show();
     }
 
+    /** Alles ist sortiert: nur noch fehlende Cover und Stile holen */
+    private void covers() {
+        Sorter.start(this, Sorter.plan(Library.get().songs()), Sorter.F_KEEP, Sorter.A_KEEP, true, false);
+        show();
+    }
+
     private void plan() {
         List<Track> all = Library.get().songs();
         List<Sorter.Group> l = Sorter.plan(all); // Schreibweisen aus der ganzen Sammlung
@@ -189,7 +196,9 @@ public final class SortActivity extends BaseActivity {
         }
         info.setText(adapter.items.isEmpty() ? Library.get().songs().isEmpty() ? "Noch keine Musik vorhanden." : "Alles ist sortiert." : "Antippen zeigt die Lieder, der Haken wählt ab.");
         go.setText(busy ? "Anhalten" : songs == 0 ? "Nichts zu sortieren" : songs + (songs == 1 ? " Lied" : " Lieder") + " von " + artists + (artists == 1 ? " Interpret" : " Interpreten") + " sortieren");
-        go.setEnabled(busy || songs > 0);
+        boolean covers = !busy && adapter.items.isEmpty() && online() && !Library.get().songs().isEmpty();
+        if (covers) go.setText("Fehlende Cover suchen");
+        go.setEnabled(busy || songs > 0 || covers);
         Ui.style(go, !busy);
         undo.setVisibility(Sorter.canUndo(this) ? View.VISIBLE : View.GONE);
         adapter.notifyDataSetChanged();

@@ -107,11 +107,12 @@ final class Sorter {
         // Wie oft steht derselbe Name vorne? Ab zwei Liedern ist es ein Interpret.
         Map<String, Integer> fronts = new HashMap<>(), artists = new HashMap<>();
         for (Track t : tracks) {
+            if (Recorder.own(t)) continue;
             Matcher m = DASH.matcher(raw(t));
             if (m.find()) add(fronts, key(front(m.group(1))));
             if (!artist(t.artist).isEmpty() && !channel(t.artist)) add(artists, key(artist(t.artist)));
         }
-        for (Track t : tracks) items.add(read(t, fronts, artists));
+        for (Track t : tracks) if (!Recorder.own(t)) items.add(read(t, fronts, artists)); // Aufnahmen bleiben, wo sie sind
         Map<String, Map<String, Integer>> names = new HashMap<>();
         for (Item i : items) {
             Map<String, Integer> n = names.get(key(i.artist));

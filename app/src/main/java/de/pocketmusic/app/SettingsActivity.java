@@ -12,7 +12,9 @@ public final class SettingsActivity extends BaseActivity {
         scrollScreen("Einstellungen");
 
         label("Speicher");
-        add(new Storage(this, true).view);
+        View st = add(new Storage(this, true).view);
+        st.setOnClickListener(x -> open(CleanActivity.class));
+        add(Ui.button(this, "Aufräumen", false, x -> open(CleanActivity.class)));
 
         label("Design");
         View[] v = new View[Theme.STYLES.length];
@@ -48,7 +50,18 @@ public final class SettingsActivity extends BaseActivity {
             });
         }
         add(Ui.row(this, fade));
+        add(Ui.toggle(this, "Gleiche Lautstärke für alle Lieder", Loudness.on(), Loudness::setOn));
+        add(Ui.text(this, "Misst jedes Lied und spielt laute leiser.", 14, Ui.MUTED));
         add(Ui.button(this, "Equalizer", false, x -> startActivity(new Intent(this, EqualizerActivity.class))));
+
+        label("Wecker");
+        add(Ui.button(this, "Wecker stellen", false, x -> open(AlarmActivity.class)));
+
+        label("Sicherung");
+        add(Ui.text(this, "Playlists, Favoriten, Sender, Podcast-Abos, Namen, Cover und Einstellungen als Datei, zum Beispiel für ein neues Handy. Die Musik selbst ist nicht dabei; übertrage sie am besten vorher.", 14, Ui.MUTED));
+        add(Ui.row(this, Ui.button(this, "Sichern", false, x -> choose(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").putExtra(Intent.EXTRA_TITLE,
+                "PocketMusic Sicherung " + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date()) + ".zip"), 1)),
+                Ui.button(this, "Zurückholen", false, x -> choose(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), 2))));
 
         label("Updates (installiert: " + BuildConfig.VERSION_NAME + ")");
         add(Ui.toggle(this, "Automatisch suchen", Updater.auto(this), on -> Updater.setAuto(this, on)));
@@ -56,6 +69,43 @@ public final class SettingsActivity extends BaseActivity {
 
         label("Handy");
         add(Ui.button(this, "Android-Einstellungen", false, x -> startActivity(new Intent(Settings.ACTION_SETTINGS))));
+    }
+
+    private void choose(Intent i, int code) {
+        try {
+            startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code);
+        } catch (android.content.ActivityNotFoundException e) {
+            Ui.toast(this, "Auf diesem Handy gibt es keine Dateiauswahl.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        final android.net.Uri u = result == RESULT_OK && data != null ? data.getData() : null;
+        if (u == null) return;
+        if (code == 1) backup(u, true);
+        else if (code == 2) Dialogs.confirm(this, "Sicherung zurückholen? Sie ersetzt Playlists, Sender, Abos, Namen und Einstellungen auf diesem Handy.", "Ersetzen", () -> backup(u, false));
+    }
+
+    private void backup(final android.net.Uri u, final boolean write) {
+        final android.content.Context c = getApplicationContext();
+        Ui.toast(c, write ? "Sichert …" : "Holt zurück …");
+        new Thread(() -> {
+            try {
+                if (write) Backup.write(c, c.getContentResolver().openOutputStream(u));
+                else Backup.read(c, c.getContentResolver().openInputStream(u));
+                Ui.toast(c, write ? "Gesichert." : "Alles ist wieder da.");
+                Ui.MAIN.post(() -> {
+                    if (!write && !isFinishing() && !isDestroyed()) recreate();
+                });
+            } catch (Library.StoreException e) {
+                Ui.toast(c, e.getMessage());
+            } catch (java.io.IOException | RuntimeException e) {
+                android.util.Log.w("PocketMusic", "Sicherung fehlgeschlagen", e);
+                Ui.toast(c, write ? "Das Sichern ist fehlgeschlagen." : "Das ist keine lesbare Sicherung von PocketMusic.");
+            }
+        }, "backup").start();
     }
 
     private void label(String s) { add(Ui.section(this, s)); }

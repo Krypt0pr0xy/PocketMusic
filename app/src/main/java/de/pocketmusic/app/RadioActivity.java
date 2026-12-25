@@ -66,7 +66,10 @@ public final class RadioActivity extends BaseActivity {
 
     private void menu(final Track t) {
         final boolean known = Radio.get().find(t.url) != null;
-        new AlertDialog.Builder(this).setTitle(t.name).setItems(new String[]{known ? "Nicht mehr merken" : "Sender merken"}, (d, n) -> {
+        new AlertDialog.Builder(this).setTitle(t.name).setItems(new String[]{known ? "Nicht mehr merken" : "Sender merken", Recorder.get().station() == null ? "Aufnehmen" : "Aufnahme beenden", "Aufnahmen anzeigen"}, (d, n) -> {
+            if (n == 1) Recorder.get().toggle(t);
+            if (n == 2) openList("folder:" + Recorder.DIR);
+            if (n > 0) return;
             if (known) Radio.get().remove(t);
             else Radio.get().add(t);
             onPlayerChanged();
@@ -78,6 +81,7 @@ public final class RadioActivity extends BaseActivity {
         adapter.set(hits == null ? Radio.get().stations() : hits);
         Track t = Player.get().current();
         String now = t != null && t.live && Player.get().isPlaying() ? "Läuft: " + t.name + ". Antippen hält an.\n" : "";
+        if (Recorder.get().station() != null) now = "● Nimmt auf: " + Recorder.get().station().name + ". Beenden über ⋮.\n" + now;
         info.setText(now + (hits != null ? hits.isEmpty() ? "Nichts gefunden." : "Antippen spielt, über ⋮ merkst du den Sender."
                 : adapter.items.isEmpty() ? "Noch keine Sender gemerkt. Suche nach einem Namen, zum Beispiel SRF 3." : "Meine Sender"));
     }

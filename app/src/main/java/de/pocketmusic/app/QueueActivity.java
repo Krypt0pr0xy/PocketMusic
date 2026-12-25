@@ -2,7 +2,6 @@ package de.pocketmusic.app;
 
 import android.app.AlertDialog;
 import android.os.Bundle;
-import android.widget.ListView;
 import android.widget.TextView;
 
 import de.pocketmusic.app.Library.Track;
@@ -10,7 +9,7 @@ import de.pocketmusic.app.Library.Track;
 /** Was als Nächstes kommt */
 public final class QueueActivity extends BaseActivity {
     private RowAdapter<Track> adapter;
-    private ListView list;
+    private DragList list;
     private TextView info;
 
     @Override
@@ -18,7 +17,6 @@ public final class QueueActivity extends BaseActivity {
         super.onCreate(b);
         screen("Warteschlange");
         info = add(Ui.text(this, "", 14, Ui.MUTED));
-        list = fill(Ui.list(this));
         final RowAdapter<Track> plain = RowAdapter.tracks(this);
         adapter = new RowAdapter<Track>(this, RowAdapter.COVER) {
             @Override
@@ -29,6 +27,8 @@ public final class QueueActivity extends BaseActivity {
             }
         };
         adapter.more = this::menu;
+        adapter.drag = true;
+        list = fill(new DragList(this, adapter, (from, to) -> Player.get().move(from, to)));
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> Player.get().jump(i));
         list.setOnItemLongClickListener((p, v, i, id) -> {
@@ -53,7 +53,8 @@ public final class QueueActivity extends BaseActivity {
 
     @Override
     public void onPlayerChanged() {
+        if (list.dragging()) return;
         adapter.set(Player.get().queue());
-        info.setText(adapter.items.isEmpty() ? "Die Warteschlange ist leer." : "Antippen spielt, ⋮ verschiebt oder entfernt.");
+        info.setText(adapter.items.isEmpty() ? "Die Warteschlange ist leer." : "Antippen spielt, am Griff rechts verschiebst du.");
     }
 }

@@ -24,6 +24,7 @@ abstract class RowAdapter<T> extends BaseAdapter {
         /** Taste rechts, siehe {@link #more} */
         ImageButton more;
         private boolean selected;
+        private View handle;
         private int moreIcon;
 
         /** Anderes Symbol auf der Taste */
@@ -41,6 +42,21 @@ abstract class RowAdapter<T> extends BaseAdapter {
     java.util.Set<T> selected = java.util.Collections.emptySet();
     /** Taste rechts in der Zeile, null = keine. Vor dem Anzeigen setzen */
     Ui.Callback<T> more;
+
+    /** Griff rechts zum Verschieben, für {@link DragList} */
+    boolean drag;
+    private T held;
+
+    /** Diese Zeile wird gerade verschoben, -1 = keine */
+    void hold(int i) {
+        held = i < 0 ? null : items.get(i);
+        notifyDataSetChanged();
+    }
+
+    void shift(int from, int to) {
+        items.add(to, items.remove(from));
+        notifyDataSetChanged();
+    }
 
     RowAdapter(Context c, int image) {
         this.c = c;
@@ -81,12 +97,20 @@ abstract class RowAdapter<T> extends BaseAdapter {
             h.more = Ui.iconButton(c, R.drawable.ic_more, "Mehr", Ui.MUTED, x -> more.run((T) x.getTag()));
             h.more.setFocusable(false); // sonst nimmt die Zeile kein Antippen mehr an
             row.addView(h.more, Ui.dp(c, 44), Ui.dp(c, 48));
+            if (drag) {
+                ImageView g = new ImageView(c);
+                g.setImageDrawable(Ui.icon(c, R.drawable.ic_drag, Ui.MUTED));
+                g.setScaleType(ImageView.ScaleType.CENTER);
+                g.setContentDescription("Verschieben");
+                row.addView(h.handle = g, Ui.dp(c, 40), Ui.dp(c, 48));
+            }
             row.setTag(h);
             v = row;
         }
         Holder h = (Holder) v.getTag();
         T item = items.get(i);
-        if (h.selected != selected.contains(item)) {
+        if (h.handle != null) h.handle.setVisibility(selected.isEmpty() ? View.VISIBLE : View.GONE);
+        if (h.selected != (selected.contains(item) || item.equals(held))) {
             h.selected = !h.selected;
             int s = h.selected && image == PLAIN ? Ui.dp(c, 12) : 0;
             v.setPadding(s, v.getPaddingTop(), 0, v.getPaddingBottom());

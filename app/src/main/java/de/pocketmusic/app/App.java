@@ -6,6 +6,9 @@ import android.os.Bundle;
 
 public final class App extends Application {
     private static int started;
+    private static App instance;
+
+    static App get() { return instance; }
 
     /** Ist gerade ein Bildschirm der App zu sehen? */
     static boolean visible() { return started > 0; }
@@ -13,6 +16,7 @@ public final class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks() {
             @Override public void onActivityStarted(Activity a) {
                 if (started++ == 0) Sync.wake();
@@ -32,6 +36,8 @@ public final class App extends Application {
         Effects.init(this);
         Playlists.get().init(this);
         VideoStore.init(this);
+        Loudness.init(this);
+        Recorder.get().init(this);
         WebServer.get().init(this);
         Downloader.get().init(this);
         Player.init(this);
@@ -39,5 +45,6 @@ public final class App extends Application {
         Sync.init(this);
         Share.init(this);
         Guest.get().init(this);
+        Alarm.schedule(this);
     }
 }

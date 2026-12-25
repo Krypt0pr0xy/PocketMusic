@@ -34,7 +34,7 @@ public final class PlayerService extends Service {
 
     private static boolean needed() {
         return Player.get().isPlaying() || Player.get().interrupted() || Player.get().video() != null || WebServer.get().isRunning()
-                || Downloader.get().current() != null || Guest.get().active();
+                || Downloader.get().current() != null || Recorder.get().station() != null || Guest.get().active();
     }
 
     static void sync(Context c) {
@@ -113,7 +113,7 @@ public final class PlayerService extends Service {
             int type = 0;
             if (Guest.get().active() || p.isPlaying() || p.interrupted() || p.video() != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
             if (WebServer.get().isRunning()) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
-            if (Downloader.get().current() != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+            if (Downloader.get().current() != null || Recorder.get().station() != null) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
             startForeground(ID, build(true), type == 0 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : type);
         } catch (IllegalStateException e) { // ab Android 12 aus dem Hintergrund nicht immer erlaubt
             Log.w("PocketMusic", "Kein Vordergrunddienst", e);
@@ -140,6 +140,7 @@ public final class PlayerService extends Service {
         }
         Downloader.Item d = Downloader.get().current();
         if (d != null) text = "Lädt: " + d.name;
+        if (Recorder.get().station() != null) text = "Nimmt auf: " + Recorder.get().station().name;
         Class<?> target = t == null ? (d != null ? DownloadActivity.class : WifiActivity.class) : t.video ? VideoActivity.class : NowPlayingActivity.class;
         if (Party.get().active()) text = "Gemeinsam hören: Code " + Party.get().code();
         Notification.Builder b = base(ongoing, target)

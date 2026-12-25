@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Wecker -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Ab Android 10 liegen die Dateien im Ordner der App, dafür braucht es keine Berechtigung -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
@@ -106,6 +111,10 @@
             </intent-filter>
         </activity>
         <activity android:name=".SortActivity" android:screenOrientation="portrait" />
+        <activity android:name=".CleanActivity" android:screenOrientation="portrait" />
+        <activity android:name=".RecapActivity" android:screenOrientation="portrait" />
+        <activity android:name=".AlarmActivity" android:screenOrientation="portrait" />
+        <activity android:name=".RingActivity" android:excludeFromRecents="true" android:launchMode="singleInstance" android:screenOrientation="portrait" android:taskAffinity="" />
         <activity android:name=".GroupActivity" android:screenOrientation="portrait" />
         <activity android:name=".QueueActivity" android:screenOrientation="portrait" />
         <activity android:name=".EqualizerActivity" android:screenOrientation="portrait" />
@@ -116,6 +125,15 @@
         <activity android:name=".PodcastsActivity" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".PodcastActivity" android:screenOrientation="portrait" />
 
+        <receiver android:name=".Alarm" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!-- Android Auto -->
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <service android:name=".CarService" android:exported="true">

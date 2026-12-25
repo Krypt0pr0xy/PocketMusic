@@ -358,7 +358,7 @@ public class AppTest {
         assertEquals("204", call("POST", "/api/playlist?cmd=rename&name=Auto&to=Fahrt")[0]);
         assertEquals("400", call("POST", "/api/playlist?cmd=delete&name=Favoriten")[0]);
         JSONArray l = new JSONArray(call("GET", "/api/playlists")[1]);
-        JSONObject p = l.getJSONObject(l.length() - 4);
+        JSONObject p = l.getJSONObject(l.length() - 1 - Lists.AUTO.length);
         assertEquals("list:Fahrt", p.getString("key"));
         assertEquals(b, p.getJSONArray("items").getJSONObject(0).getString("id"));
         assertEquals("204", call("POST", "/api/control?cmd=list&value=list:Fahrt")[0]);
@@ -1100,6 +1100,322 @@ public class AppTest {
     }
 
     private static final boolean LIVE = System.getenv("LIVE") != null;
+
+    private static void put(String dir, String name, int size) throws Exception {
+        Library.get().store(dir, name, new java.io.ByteArrayInputStream(new byte[size]), size, x -> { });
+    }
+
+    private void scanned() throws Exception {
+        Library.get().scan();
+        until(() -> {
+            for (Library.Track t : Library.get().list(false)) if (!t.meta) return false;
+            return true;
+        });
+    }
+
+    @Test
+    public void alarmTimes() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(2026, java.util.Calendar.DECEMBER, 25, 8, 0, 0); // Freitag
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        long now = c.getTimeInMillis();
+        assertEquals(now + 3600000, Alarm.next(now, 9 * 60, 0));
+        assertEquals(now + 23 * 3600000L, Alarm.next(now, 7 * 60, 0));
+        assertEquals(now + 24 * 3600000L, Alarm.next(now, 8 * 60, 0)); // genau jetzt: erst morgen
+        assertEquals(now + 71 * 3600000L, Alarm.next(now, 7 * 60, 1)); // Montag
+        assertEquals(now + 3600000, Alarm.next(now, 9 * 60, 1 << 4));
+        assertEquals(now + 6 * 86400000L + 23 * 3600000L, Alarm.next(now, 7 * 60, 1 << 4));
+    }
+
+    @Test
+    public void alarmRings() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(200000, 0));
+        put("", "Morgenlied.mp3", 700);
+        scanned();
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);
+        Alarm.prefs(app).edit().putBoolean("on", true).putInt("time", 6 * 60 + 30).putInt("volume", 60).commit();
+        long at = Alarm.schedule(app);
+        assertTrue(at > System.currentTimeMillis());
+        android.app.AlarmManager am = (android.app.AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+        assertEquals(at, am.getNextAlarmClock().getTriggerTime());
+        shot(AlarmActivity.class);
+        Player.get().setVolume(3);
+        new Alarm().onReceive(app, new android.content.Intent("de.pocketmusic.app.RING"));
+        idle();
+        assertTrue(Player.get().isPlaying());
+        assertFalse(Alarm.on(app)); // war einmalig
+        for (int i = 0; i < 41; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+        assertEquals(Math.round(Player.get().volumeMax() * 0.6f), Player.get().volume());
+        RingActivity r = build(RingActivity.class).setup().get();
+        save(r);
+        Alarm.snooze(app);
+        idle();
+        assertTrue(r.isFinishing());
+        assertFalse(Player.get().isPlaying());
+        assertEquals(3, Player.get().volume());
+        long left = am.getNextAlarmClock().getTriggerTime() - System.currentTimeMillis();
+        assertTrue("" + left, left > 9 * 60000 && left <= 10 * 60000);
+        Alarm.prefs(app).edit().clear().commit();
+        assertEquals(0, Alarm.schedule(app));
+        assertNull(am.getNextAlarmClock());
+    }
+
+    @Test
+    public void backupAndRestore() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        put("", "Eins.mp3", 500);
+        put("Alt", "Zwei.mp3", 600);
+        scanned();
+        Library lib = Library.get();
+        Library.Track one = lib.byRel("Music/Eins.mp3"), two = lib.byRel("Music/Alt/Zwei.mp3");
+        Playlists.Playlist p = Playlists.get().create("Reise");
+        Playlists.get().add(p, two.rel);
+        Playlists.get().toggleFavorite(one.rel);
+        lib.edit(two, "Zweites Lied", "Band", "Platte", "Rock", 4);
+        Covers.store(two, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888));
+        Stats.played(two.rel);
+        Radio.get().add(new Library.Track("http://sender/x", "Sender", "", 0, true));
+        Podcasts.get().add(new Podcasts.Podcast("http://feed/x", "Sendung"));
+        Theme.setStyle(app, "Magazin");
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        Backup.write(app, b);
+        assertFalse(new String(b.toByteArray(), "ISO-8859-1").contains(WebServer.get().pin()));
+
+        // „Neues Handy“: alles weg, das zweite Lied liegt in einem anderen Ordner
+        java.util.Map<Library.Track, String> m = new java.util.HashMap<>();
+        m.put(two, "Neu");
+        assertEquals(1, lib.move(m).size());
+        for (String n : new String[]{"edits", "stats", "settings"}) app.getSharedPreferences(n, Context.MODE_PRIVATE).edit().clear().commit();
+        Edits.cover(lib.byRel("Music/Neu/Zwei.mp3")).delete();
+        Playlists.get().delete(p);
+        Playlists.get().toggleFavorite(one.rel);
+        Radio.get().remove(Radio.get().find("http://sender/x"));
+        Podcasts.get().remove(Podcasts.get().find("http://feed/x"));
+
+        try {
+            Backup.read(app, new java.io.ByteArrayInputStream(new byte[]{1, 2, 3}));
+            throw new AssertionError("kaputte Datei angenommen");
+        } catch (java.io.IOException expected) {
+            assertNull(Playlists.get().find("Reise"));
+        }
+        Backup.read(app, new java.io.ByteArrayInputStream(b.toByteArray()));
+        idle();
+        Library.Track now = lib.byRel("Music/Neu/Zwei.mp3");
+        assertEquals("Zweites Lied", now.display());
+        assertEquals("Rock", now.genre);
+        assertEquals("[Music/Neu/Zwei.mp3]", Playlists.get().find("Reise").items.toString());
+        assertTrue(Playlists.get().isFavorite(one.rel));
+        assertEquals(1, Stats.count(now.rel));
+        assertEquals(1, Stats.count(Stats.year(), now.rel));
+        assertTrue(Edits.cover(now).exists());
+        assertEquals("Sender", Radio.get().find("http://sender/x").name);
+        assertEquals("Sendung", Podcasts.get().find("http://feed/x").title);
+        assertEquals("Magazin", Theme.style(app));
+        Theme.setStyle(app, "Standard");
+    }
+
+    @Test
+    public void cleansUpDuplicates() throws Exception {
+        put("", "Queen - Innuendo.mp3", 900);
+        put("Alt", "Queen - Innuendo (Official Video).mp3", 5000);
+        put("", "Queen - Bijou.mp3", 800);
+        scanned();
+        Library lib = Library.get();
+        java.util.List<java.util.List<Library.Track>> d = CleanActivity.duplicates(lib.songs());
+        assertEquals(1, d.size());
+        assertEquals(5000, d.get(0).get(0).size); // die bessere Fassung bleibt
+        Playlists.Playlist p = Playlists.get().create("Q");
+        Playlists.get().add(p, "Music/Queen - Innuendo.mp3");
+        CleanActivity a = build(CleanActivity.class).setup().get();
+        save(a);
+        button(a.getWindow().getDecorView(), "löschen, macht").performClick();
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+        until(() -> lib.songs().size() == 2);
+        idle();
+        assertEquals("[Music/Alt/Queen - Innuendo (Official Video).mp3]", p.items.toString());
+    }
+
+    private static View button(View v, String text) {
+        if (v instanceof android.widget.Button && ((android.widget.Button) v).getText().toString().contains(text)) return v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            View x = button(((android.view.ViewGroup) v).getChildAt(i), text);
+            if (x != null) return x;
+        }
+        return null;
+    }
+
+    @Test
+    public void recapSimilarAndForgotten() throws Exception {
+        String[][] l = {{"Sonne", "Rammstein", "Metal"}, {"Engel", "Rammstein", "Metal"}, {"Sonate", "Beethoven", "Klassik"}, {"Fade", "Metallica", "metal"}, {"Hells Bells", "AC/DC", "Rock"}, {"TNT", "AC/DC", "Rock"}};
+        for (String[] x : l) put("", x[0] + ".mp3", 500 + x[0].length());
+        scanned();
+        Library lib = Library.get();
+        for (int i = 0; i < l.length; i++) {
+            Library.Track t = lib.byRel("Music/" + l[i][0] + ".mp3");
+            lib.edit(t, l[i][0], l[i][1], "", l[i][2], 0);
+            t.dur = 240;
+            for (int k = 0; k < 7 - i; k++) Stats.played(t.rel);
+        }
+        java.util.List<Library.Track> s = Lists.similar(lib.byRel("Music/Sonne.mp3"), new Random(1));
+        assertEquals("Sonne", s.get(0).display());
+        assertEquals(3, s.size()); // Engel und Fade, nicht Beethoven
+        assertEquals("Engel", s.get(1).display().equals("Engel") ? "Engel" : s.get(2).display());
+        assertTrue(Lists.tracks("auto:mix").size() >= 5);
+        assertEquals(Lists.tracks("auto:mix"), Lists.tracks("auto:mix"));
+        assertTrue(Lists.tracks("auto:forgotten").isEmpty());
+        Stats.move("Music/Sonate.mp3", "Music/Sonate2.mp3");
+        assertEquals(5, Stats.count(Stats.year(), "Music/Sonate2.mp3"));
+        Stats.move("Music/Sonate2.mp3", "Music/Sonate.mp3");
+        RuntimeEnvironment.getApplication().getSharedPreferences("stats", Context.MODE_PRIVATE).edit().putLong("t:Music/Sonate.mp3", 1000).commit();
+        assertEquals("Sonate", Lists.tracks("auto:forgotten").get(0).display());
+        int y = Stats.year();
+        assertEquals("[Rammstein, AC/DC, Beethoven, Metallica]", RecapActivity.artists(RecapActivity.songs(y), y).toString());
+        assertEquals(27 * 4, RecapActivity.minutes(RecapActivity.songs(y), y));
+        RecapActivity a = build(RecapActivity.class).setup().get();
+        save(a);
+        button(a.getWindow().getDecorView(), "Teilen").performClick();
+        android.content.Intent i = Shadows.shadowOf(a).getNextStartedActivity();
+        assertTrue(i != null);
+        android.net.Uri u = ((android.content.Intent) i.getParcelableExtra(android.content.Intent.EXTRA_INTENT)).getParcelableExtra(android.content.Intent.EXTRA_STREAM);
+        assertEquals("image/png", new Share().getType(u));
+        shot(MainActivity.class);
+        shot(SettingsActivity.class);
+    }
+
+    @Test
+    public void dragsRows() throws Exception {
+        for (String n : new String[]{"A", "B", "C", "D"}) put("", n + ".mp3", 500 + n.charAt(0));
+        scanned();
+        Player.get().playList(Library.get().songs(), 0);
+        Player.get().pause();
+        QueueActivity q = build(QueueActivity.class).setup().get();
+        drag(find(q.getWindow().getDecorView()), 0, 2);
+        assertEquals("BCAD", queue());
+        assertEquals("A.mp3", Player.get().current().name);
+        save(q);
+        Playlists.Playlist p = Playlists.get().create("Zug");
+        for (Library.Track t : Library.get().songs()) Playlists.get().add(p, t.rel);
+        p.items.add(1, "Music/fehlt.mp3"); // Karte gerade entfernt
+        PlaylistActivity a = build(PlaylistActivity.class, new android.content.Intent().putExtra("name", "Zug")).setup().get();
+        drag(find(a.getWindow().getDecorView()), 1, 0);
+        assertEquals("[Music/B.mp3, Music/A.mp3, Music/fehlt.mp3, Music/C.mp3, Music/D.mp3]", p.items.toString());
+        suffix = "-Griff";
+        save(a);
+        suffix = "";
+    }
+
+    private static void drag(android.widget.ListView l, int from, int to) {
+        idle();
+        int h = l.getHeaderViewsCount();
+        float x = l.getWidth() - 20;
+        View a = l.getChildAt(from + h), b = l.getChildAt(to + h);
+        float y = a.getTop() + a.getHeight() / 2f, end = b.getTop() + b.getHeight() / 2f;
+        long t = android.os.SystemClock.uptimeMillis();
+        l.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0));
+        for (int i = 1; i <= 10; i++) l.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + i * 16, android.view.MotionEvent.ACTION_MOVE, x, y + (end - y) * i / 10, 0));
+        l.dispatchTouchEvent(android.view.MotionEvent.obtain(t, t + 200, android.view.MotionEvent.ACTION_UP, x, end, 0));
+        idle();
+    }
+
+    @Test
+    public void recordsRadio() throws Exception {
+        java.net.ServerSocket h = new java.net.ServerSocket(18098);
+        client.submit((Callable<Void>) () -> {
+            while (true) try (Socket x = h.accept()) {
+                java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(x.getInputStream()));
+                String line = in.readLine();
+                while (!in.readLine().isEmpty()) ;
+                boolean ok = line.contains("/ok");
+                x.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: " + (ok ? "audio/mpeg" : "application/vnd.apple.mpegurl") + "\r\nConnection: close\r\n\r\n").getBytes());
+                for (int i = 0; ok && i < 5000; i++) {
+                    x.getOutputStream().write(new byte[1000]);
+                    Thread.sleep(5);
+                }
+            } catch (java.io.IOException e) {
+                if (h.isClosed()) return null;
+            }
+        });
+        Recorder r = Recorder.get();
+        r.toggle(new Library.Track("http://127.0.0.1:18098/hls", "HLS", "", 0, true));
+        until(() -> r.station() == null);
+        assertEquals(0, Library.get().count(false));
+        Library.Track t = new Library.Track("http://127.0.0.1:18098/ok", "SRF 3", "", 0, true);
+        r.toggle(t);
+        until(() -> r.seconds() >= 1);
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(-1, 0));
+        Player.get().playList(java.util.Collections.singletonList(t), 0);
+        idle();
+        suffix = "-Aufnahme";
+        shot(NowPlayingActivity.class);
+        suffix = "";
+        r.toggle(t);
+        until(() -> r.station() == null);
+        idle();
+        Library.Track f = Lists.tracks("folder:" + Recorder.DIR).get(0);
+        assertTrue("" + f.size, f.size > 20000);
+        assertTrue(f.name, f.name.matches("SRF 3 20\\d\\d-\\d\\d-\\d\\d \\d\\d-\\d\\d\\.mp3"));
+        assertTrue(f.display(), f.display().startsWith("SRF 3, "));
+        assertTrue(Sorter.plan(Library.get().songs()).isEmpty());
+        Player.get().pause();
+        h.close();
+    }
+
+    /** Folgen: Springen, „gehört“ und Löschen danach */
+    @Test
+    public void podcastKeysAndHeard() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication();
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(60000, 0));
+        put(Podcasts.DIR, "Folge 1.mp3", 700);
+        put(Podcasts.DIR, "Folge 2.mp3", 800);
+        scanned();
+        java.util.List<Library.Track> l = Library.get().list(false);
+        Podcasts.loaded(app, "http://x/1.mp3?a=1", l.get(0).rel);
+        Podcasts.setDeleteHeard(app, true);
+        Player p = Player.get();
+        p.playList(l, 0);
+        idle();
+        p.skip(15);
+        p.skip(15);
+        idle();
+        assertTrue("" + p.pos(), p.pos() >= 29 && p.pos() <= 31);
+        suffix = "-Podcast";
+        shot(NowPlayingActivity.class);
+        suffix = "";
+        p.skip(-15);
+        idle();
+        assertTrue("" + p.pos(), p.pos() >= 14 && p.pos() <= 16);
+        p.skip(-15);
+        p.skip(-15);
+        idle();
+        assertEquals(0, p.pos());
+        Library.Track web = new Library.Track("http://x/1.mp3?b=2", "Folge 1", "", 0, false);
+        assertFalse(Podcasts.heard(app, web));
+        for (int i = 0; i < 62; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1));
+        assertEquals("Folge 2.mp3", p.current().name);
+        assertTrue(Podcasts.heard(app, web)); // dieselbe Folge aus dem Internet
+        until(() -> !l.get(0).file.exists());
+        assertTrue(l.get(1).file.exists());
+        Podcasts.setDeleteHeard(app, false);
+        p.pause();
+    }
+
+    @Test
+    public void loudness() {
+        Loudness.Meter quiet = new Loudness.Meter(), loud = new Loudness.Meter();
+        short[] a = new short[16384 * 4], b = new short[16384 * 4];
+        for (int i = 0; i < a.length; i++) {
+            a[i] = (short) (Math.sin(i / 20.0) * 3277); // -23 dB
+            b[i] = i > 16384 * 3 ? 0 : (short) (Math.sin(i / 20.0) * 32767 * 0.9); // -4 dB, am Ende still
+        }
+        quiet.add(java.nio.ShortBuffer.wrap(a));
+        loud.add(java.nio.ShortBuffer.wrap(b));
+        assertEquals(-23, quiet.db(), 0.2);
+        assertEquals(-3.9, loud.db(), 0.3);
+        assertEquals(1, Loudness.factor(quiet.db()), 0);
+        assertEquals(0.25, Loudness.factor(loud.db()), 0.03);
+        assertEquals(1, Loudness.factor(0f), 0);
+    }
 
     private static void until(Callable<Boolean> c) throws Exception {
         for (int i = 0; i < 1500 && !c.call(); i++) {

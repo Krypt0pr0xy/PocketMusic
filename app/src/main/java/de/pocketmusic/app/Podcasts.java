@@ -227,6 +227,26 @@ final class Podcasts {
         return rel == null ? null : Library.get().byRel(rel);
     }
 
+    /** Adresse der Folge, auch wenn sie als Datei vorliegt */
+    private static String episode(Context c, Track t) {
+        if (t.url != null) return key(t.url);
+        for (java.util.Map.Entry<String, ?> e : c.getSharedPreferences("episodes", Context.MODE_PRIVATE).getAll().entrySet())
+            if (t.rel.equals(e.getValue())) return e.getKey();
+        return t.rel;
+    }
+
+    static boolean heard(Context c, Track t) { return c.getSharedPreferences("heard", Context.MODE_PRIVATE).contains(episode(c, t)); }
+
+    static void setHeard(Context c, Track t, boolean on) {
+        android.content.SharedPreferences.Editor e = c.getSharedPreferences("heard", Context.MODE_PRIVATE).edit();
+        if (on) e.putLong(episode(c, t), System.currentTimeMillis()).apply();
+        else e.remove(episode(c, t)).apply();
+    }
+
+    /** Gehörte Folgen vom Handy löschen? */
+    static boolean deleteHeard(Context c) { return c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("deleteHeard", false); }
+    static void setDeleteHeard(Context c, boolean on) { c.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("deleteHeard", on).apply(); }
+
     /** Beim Öffnen der App: neue Folgen der Podcasts mit automatischem Laden holen. */
     void autoCheck() {
         final android.content.SharedPreferences prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE);

@@ -40,8 +40,9 @@ public final class MainActivity extends BaseActivity {
         scrollScreen(h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend");
         action(R.drawable.ic_settings, "Einstellungen", v -> open(SettingsActivity.class));
         wifi = Ui.chip(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class));
-        wide(Ui.strip(this, 8, link("Podcasts", PodcastsActivity.class), link("Radio", RadioActivity.class), link("Videos", VideosActivity.class),
-                link("Importieren", ImportActivity.class), link("Lieder ordnen", SortActivity.class), link("Downloads", DownloadActivity.class), wifi));
+        wide(Ui.strip(this, 8, link("Podcasts", PodcastsActivity.class), link("Radio", RadioActivity.class), link("Lieder ordnen", SortActivity.class),
+                link("Wecker", AlarmActivity.class), link("Aufräumen", CleanActivity.class), link("Videos", VideosActivity.class), link("Importieren", ImportActivity.class),
+                link("Downloads", DownloadActivity.class), link("Jahresrückblick", RecapActivity.class), wifi));
         fromPc = add(Ui.button(this, "", true, v -> {
             if (Sync.takeOver()) NowPlayingActivity.open(this);
             else Ui.toast(this, "Dieses Lied ist noch nicht auf dem Handy. Es kommt mit dem nächsten Abgleich.");
@@ -52,6 +53,7 @@ public final class MainActivity extends BaseActivity {
         content.setClipChildren(false);
         root.addView(content);
         storage = new Storage(this, true);
+        storage.view.setOnClickListener(v -> open(CleanActivity.class));
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
         sp.topMargin = Ui.dp(this, 20);
         sp.bottomMargin = Ui.dp(this, 16);
@@ -111,7 +113,7 @@ public final class MainActivity extends BaseActivity {
         showPc();
         storage.update();
         List<Track> recent = first(Lists.tracks("auto:recent")), fresh = first(Lists.tracks("auto:new")), top = first(Lists.tracks("auto:top")),
-                radio = first(Radio.get().stations());
+                radio = first(Radio.get().stations()), mix = first(Lists.tracks("auto:mix"));
         List<Podcasts.Podcast> pods = Podcasts.get().all();
         List<String> tiles = new ArrayList<>();
         for (Playlists.Playlist p : Playlists.get().all()) if (tiles.size() < TILES - 2) tiles.add("list:" + p.name);
@@ -120,7 +122,7 @@ public final class MainActivity extends BaseActivity {
         if (tiles.size() % 2 == 1) tiles.add("auto:recent");
         List<Map.Entry<String, Integer>> artists = Lists.groups("artist");
         StringBuilder b = new StringBuilder().append(tiles).append(artists);
-        for (List<Track> l : java.util.Arrays.asList(recent, fresh, top, radio)) {
+        for (List<Track> l : java.util.Arrays.asList(recent, fresh, top, radio, mix)) {
             for (Track t : l) b.append(t.id).append(t.display()).append(t.artist).append(t.file == null ? 0 : Edits.cover(t).lastModified()).append('\n');
             b.append('|');
         }
@@ -131,6 +133,7 @@ public final class MainActivity extends BaseActivity {
         if (Library.get().count(false) == 0) empty();
         else tiles(tiles);
         shelf("Zuletzt gehört", "auto:recent", recent);
+        shelf("Dein Mix", "auto:mix", mix);
         shelf("Neu dabei", "auto:new", fresh);
         Map<String, Track> samples = Lists.samples("artist");
         List<View> v = new ArrayList<>();

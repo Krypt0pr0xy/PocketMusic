@@ -14,12 +14,13 @@ import java.util.TreeMap;
 
 /**
  * Alle Titellisten mit einem Schlüssel: songs, artist:…, album:…, folder:…, list:… (Playlist), auto:new, auto:top,
- * auto:recent, podcasts, radio. App, Android Auto und Sprachsuche benutzen dieselben. Nur im Hauptthread benutzen.
+ * auto:recent, auto:forgotten, auto:mix, podcasts, radio. App, Android Auto und Sprachsuche benutzen dieselben. Nur im Hauptthread benutzen.
  */
 final class Lists {
     static final String[] SORTS = {"Name", "Interpret", "Neueste zuerst", "Dauer", "Meistgespielt"};
-    static final String[] AUTO = {"auto:new", "auto:recent", "auto:top"};
-    private static final int AUTO_MAX = 100;
+    static final String[] AUTO = {"auto:mix", "auto:new", "auto:recent", "auto:top", "auto:forgotten"};
+    private static final int AUTO_MAX = 100, SIMILAR_MAX = 40;
+    private static final long FORGOTTEN_MS = 30L * 86400000;
 
     private Lists() {}
 
@@ -30,7 +31,7 @@ final class Lists {
             case "songs": return "Alle Titel";
             case "podcasts": return "Geladene Folgen";
             case "radio": return "Radio";
-            case "auto": return name.equals("new") ? "Zuletzt hinzugefügt" : name.equals("top") ? "Meistgespielt" : "Zuletzt gehört";
+            case "auto": return name.equals("new") ? "Zuletzt hinzugefügt" : name.equals("top") ? "Meistgespielt" : name.equals("mix") ? "Dein Mix" : name.equals("forgotten") ? "Lange nicht gehört" : "Zuletzt gehört";
             case "artist": return name.length() == 0 ? "Unbekannter Interpret" : name;
             case "album": return name.length() == 0 ? "Ohne Album" : name;
             case "folder": return name.length() == 0 ? "Hauptordner" : name;
@@ -99,6 +100,13 @@ final class Lists {
                 Playlists.Playlist p = Playlists.get().find(name);
                 return p == null ? out : Playlists.get().tracks(p);
             case "auto":
+                if (name.equals("mix")) return mix();
+                if (name.equals("forgotten")) {
+                    long old = System.currentTimeMillis() - FORGOTTEN_MS;
+                    for (Track t : Library.get().songs()) if (Stats.count(t.rel) > 0 && Stats.last(t.rel) < old) out.add(t);
+                    Collections.sort(out, by(t -> Stats.last(t.rel)));
+                    return out.size() > AUTO_MAX ? new ArrayList<>(out.subList(0, AUTO_MAX)) : out;
+                }
                 for (Track t : Library.get().songs()) if (name.equals("new") || Stats.count(t.rel) > 0) out.add(t);
                 if (name.equals("recent")) Collections.sort(out, by(t -> -Stats.last(t.rel)));
                 else sort(out, name.equals("new") ? 2 : 4);
@@ -109,6 +117,60 @@ final class Lists {
                 if (type.equals("album")) Collections.sort(out, by(t -> t.no));
                 return out;
         }
+    }
+
+    /** Lieder, die zu diesem passen: Interpret, Album, Stil, gemeinsame Playlist oder Ordner. Das Lied selbst steht vorne. */
+    static List<Track> similar(final Track t, java.util.Random r) {
+        final Map<Track, Double> score = new java.util.HashMap<>();
+        List<java.util.Set<String>> lists = new ArrayList<>();
+        for (Playlists.Playlist p : Playlists.get().all()) if (p.items.contains(t.rel)) lists.add(new java.util.HashSet<>(p.items));
+        String artist = t.artist.isEmpty() ? "" : Sorter.key(t.artist);
+        for (Track x : Library.get().songs()) {
+            if (x.equals(t) || Recorder.own(x)) continue;
+            double n = 0;
+            if (!artist.isEmpty() && artist.equals(Sorter.key(x.artist))) n += 4;
+            if (!t.genre.isEmpty() && t.genre.equalsIgnoreCase(x.genre)) n += 3;
+            if (!t.album.isEmpty() && t.album.equalsIgnoreCase(x.album)) n += 1;
+            if (!folder(t).isEmpty() && folder(t).equals(folder(x))) n += 2;
+            for (java.util.Set<String> l : lists) if (l.contains(x.rel)) n += 2;
+            if (n > 0) score.put(x, n + r.nextDouble() * 4); // etwas Zufall, sonst kommt immer dasselbe
+        }
+        List<Track> l = new ArrayList<>(score.keySet());
+        Collections.sort(l, (a, b) -> Double.compare(score.get(b), score.get(a)));
+        if (l.size() > SIMILAR_MAX) l = new ArrayList<>(l.subList(0, SIMILAR_MAX));
+        l.add(0, t);
+        return l;
+    }
+
+    /** Aus den Lieblingen und dem, was dazu passt; jeden Tag anders */
+    private static List<Track> mix() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        java.util.Random r = new java.util.Random(c.get(java.util.Calendar.YEAR) * 1000L + c.get(java.util.Calendar.DAY_OF_YEAR));
+        List<Track> top = tracks("auto:top");
+        if (top.size() < 5) return new ArrayList<>(); // noch zu wenig gehört
+        if (top.size() > 30) top = top.subList(0, 30);
+        Collections.shuffle(top, r);
+        java.util.LinkedHashSet<Track> out = new java.util.LinkedHashSet<>();
+        for (Track t : top.subList(0, 5)) {
+            List<Track> l = similar(t, r);
+            out.addAll(l.subList(0, Math.min(8, l.size())));
+        }
+        List<Track> l = new ArrayList<>(out);
+        Collections.shuffle(l, r);
+        return l;
+    }
+
+    /** Spielt ähnliche Lieder. Läuft das Lied schon, geht es ohne Unterbrechung weiter. */
+    static void playSimilar(Context c, Track t) {
+        List<Track> l = similar(t, new java.util.Random());
+        if (l.size() == 1) {
+            Ui.toast(c, "Noch nichts Ähnliches gefunden. „Lieder ordnen“ ergänzt Interpret und Stil.");
+            return;
+        }
+        if (t.equals(Player.get().current())) {
+            Player.get().follow(l.subList(1, l.size()));
+            Ui.toast(c, (l.size() - 1) + " ähnliche Lieder kommen als Nächstes.");
+        } else Player.get().playList(l, 0);
     }
 
     private interface Num { long of(Track t); }

@@ -79,6 +79,21 @@ public final class Share extends ContentProvider {
         a.startActivity(Intent.createChooser(i, title));
     }
 
+    /** Ein Bild der App, z. B. der Jahresrückblick */
+    static void image(Activity a, android.graphics.Bitmap b, String title) throws IOException {
+        dir(a).mkdirs();
+        File f = new File(dir(a), WebServer.clean(title) + ".png");
+        FileOutputStream out = new FileOutputStream(f);
+        try {
+            b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+        } finally {
+            out.close();
+        }
+        ArrayList<Uri> l = new ArrayList<>();
+        l.add(new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath("list").appendPath(f.getName()).build());
+        send(a, l, "image/png", title + " teilen");
+    }
+
     static void playlist(final Activity a, final String name, final List<Track> l) {
         final List<Track> files = new ArrayList<>();
         long size = 0;
@@ -272,7 +287,7 @@ public final class Share extends ContentProvider {
     @Override
     public String getType(Uri u) {
         String n = String.valueOf(u.getLastPathSegment());
-        return n.endsWith(".zip") ? "application/zip" : Boolean.TRUE.equals(Library.videoType(n)) ? "video/*" : WebServer.type(n);
+        return n.endsWith(".zip") ? "application/zip" : n.endsWith(".png") ? "image/png" : Boolean.TRUE.equals(Library.videoType(n)) ? "video/*" : WebServer.type(n);
     }
 
     @Override

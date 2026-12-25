@@ -236,6 +236,15 @@ final class Library {
         t.meta = true;
     }
 
+    /** Alle eigenen Angaben neu einsetzen, nach einer Sicherung */
+    synchronized void refill() {
+        for (Track t : byId.values()) {
+            String[] m = metaCache.get(t.rel);
+            if (m != null) fill(t, m);
+        }
+        notifyChanged();
+    }
+
     /** Eigene Angaben; die Datei selbst bleibt unverändert. */
     void edit(Track t, String title, String artist, String album) { edit(t, title, artist, album, "", 0); }
 

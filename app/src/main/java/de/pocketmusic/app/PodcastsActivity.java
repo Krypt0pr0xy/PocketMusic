@@ -40,6 +40,7 @@ public final class PodcastsActivity extends BaseActivity {
             show();
         })));
         add(Ui.button(this, "Geladene Folgen", false, v -> openList("podcasts")));
+        add(Ui.toggle(this, "Gehörte Folgen vom Handy löschen", Podcasts.deleteHeard(this), on -> Podcasts.setDeleteHeard(this, on)));
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
         adapter = new RowAdapter<Podcast>(this, RowAdapter.COVER) {

@@ -66,6 +66,10 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     private boolean nextReady, linked;
     private long fadeStart;
     private float duck = 1, speed = 1, applied = 1;
+    /** Faktor für gleiche Lautstärke */
+    private float gain = 1, fadingGain = 1;
+    private long skipAt = -9999;
+    private int skipTo;
     private int crossfade;
     /** Einschlaf-Timer: Zeitpunkt oder Ende des Titels */
     private long sleepAt;
@@ -85,6 +89,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
             if (!playing) return;
             savePosition();
             count();
+            if (sounding()) Stats.heard(5);
             Ui.MAIN.postDelayed(this, 5000);
         }
     };
@@ -101,8 +106,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 if (f >= 1) {
                     endFade();
                 } else {
-                    Effects.volume(fading, (1 - f) * duck);
-                    Effects.volume(mp, f * duck);
+                    Effects.volume(fading, (1 - f) * duck * fadingGain);
+                    Effects.volume(mp, f * duck * gain);
                 }
                 Ui.MAIN.postDelayed(this, 60);
                 return;
@@ -163,7 +168,32 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     void addListener(Listener l) { listeners.add(l); }
     void removeListener(Listener l) { listeners.remove(l); }
 
+    /** Podcast, Hörbuch oder langer Mix: Springen ist dort wichtiger als Zufall und Wiederholen. */
+    static boolean talk(Track t) { return t != null && !t.live && (t.url != null || Library.isPodcast(t) || t.dur >= LONG_SEC); }
+
+    /** Springt um Sekunden vor oder zurück. */
+    void skip(int sec) {
+        if (video != null || dur() <= 0) return;
+        long now = SystemClock.elapsedRealtime();
+        int from = now - skipAt < 1500 ? skipTo : pos(); // mehrmals schnell getippt: der Abspieler ist noch nicht so weit
+        skipAt = now;
+        seek(skipTo = Math.max(0, Math.min(from + sec, dur() - 1)));
+    }
+
+    /** Lautstärke gemessen oder Ausgleich umgeschaltet */
+    void loudnessChanged() {
+        gain = Loudness.factor(current());
+        if (mp != null && fading == null) Effects.volume(mp, duck * gain);
+        if (nextMp != null) Effects.volume(nextMp, duck * Loudness.factor(nextOf));
+        measure();
+    }
+
+    private void measure() {
+        for (int i = Math.max(0, index); i < Math.min(order.size(), index + 4); i++) Loudness.prepare(order.get(i));
+    }
+
     private void changed() {
+        if (playing) measure();
         syncNext();
         loadArt();
         Track t = current();
@@ -256,6 +286,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         if (video != null || order.isEmpty()) return;
         failures = 0;
         savePosition();
+        if (dur() > 0 && pos() >= dur() * 0.95) finished(current());
         index = (index + 1) % order.size();
         load(0);
         savePosition();
@@ -407,9 +438,23 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         changed();
     }
 
+    /** Ersetzt die Warteschlange hinter dem laufenden Titel. */
+    void follow(List<Track> next) {
+        Track cur = current();
+        if (cur == null) return;
+        base.clear();
+        base.add(cur);
+        base.addAll(next);
+        order.clear();
+        order.addAll(base);
+        index = 0;
+        saveQueue();
+        changed();
+    }
+
     /** Lautsprecher-Rolle beim gemeinsamen Hören geändert */
     void roleChanged() {
-        if (mp != null && fading == null) Effects.volume(mp, duck);
+        if (mp != null && fading == null) Effects.volume(mp, duck * gain);
     }
 
     /** Ist wirklich etwas zu hören, also nicht nur am Laden? */
@@ -517,6 +562,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         dropNext();
         prepared = false;
         counted = false;
+        gain = Loudness.factor(t);
         startMs = ms == 0 && t != null ? remembered(t) : ms;
         if (t == null) return;
         if (!playing) { // pausiert: erst beim Abspielen laden
@@ -621,7 +667,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     /** Der vorbereitete Titel übernimmt, beim Überblenden läuft der alte leiser weiter. */
     private void takeOver(boolean fade) {
         MediaPlayer old = mp;
-        VideoStore.keep(current().rel, 0, 1); // zu Ende gehört
+        finished(current());
         index = order.indexOf(nextOf);
         mp = nextMp;
         nextMp = null;
@@ -633,13 +679,15 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         failures = 0;
         if (fade) {
             fading = old;
+            fadingGain = gain;
             fadeStart = SystemClock.elapsedRealtime();
             Effects.volume(mp, 0);
         } else {
             old.release();
-            Effects.volume(mp, duck);
         }
         applied = 1;
+        gain = Loudness.factor(current());
+        if (!fade) Effects.volume(mp, duck * gain);
         startPlayer();
         savePosition();
         changed();
@@ -649,12 +697,29 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         if (fading == null) return;
         fading.release();
         fading = null;
-        if (mp != null) Effects.volume(mp, duck);
+        if (mp != null) Effects.volume(mp, duck * gain);
     }
 
     private void startFader() {
         Ui.MAIN.removeCallbacks(fader);
         if (crossfade > 0) Ui.MAIN.post(fader);
+    }
+
+    /** Zu Ende gehört: beginnt wieder von vorn, Folgen gelten als gehört und werden auf Wunsch gelöscht. */
+    private void finished(final Track t) {
+        VideoStore.keep(t.rel, 0, 1);
+        if (!talk(t)) return;
+        Podcasts.setHeard(ctx, t, true);
+        if (Library.isPodcast(t) && Podcasts.deleteHeard(ctx)) Ui.MAIN.postDelayed(() -> { // erst nach dem Wechsel zum nächsten Titel
+            if (t.equals(current()) && playing) return;
+            new Thread(() -> {
+                try {
+                    Library.get().delete(t);
+                } catch (Exception e) {
+                    Log.w("PocketMusic", "Gehörte Folge nicht gelöscht", e);
+                }
+            }, "delete").start();
+        }, 15000);
     }
 
     private int remembered(Track t) { return t.live || t.dur < LONG_SEC ? 0 : VideoStore.position(t.rel); }
@@ -687,6 +752,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     public void onPrepared(MediaPlayer m) {
         if (m == nextMp) {
             nextReady = true;
+            Effects.volume(m, duck * Loudness.factor(nextOf));
             if (remembered(nextOf) > 0) m.seekTo(remembered(nextOf));
             if (crossfade == 0 && prepared) {
                 try {
@@ -700,7 +766,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         }
         if (m != mp) return;
         prepared = true;
-        Effects.volume(mp, duck);
+        Effects.volume(mp, duck * gain);
         if (startMs > 0) mp.seekTo(startMs);
         if (playing) startPlayer();
         changed();
@@ -756,7 +822,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     /** Titel zu Ende oder defekt: weiter, am Listenende nur mit Wiederholen von vorn. */
     private void advance() {
         if (order.isEmpty()) return;
-        if (prepared) VideoStore.keep(current().rel, 0, 1); // zu Ende gehört, beginnt wieder von vorn
+        if (prepared) finished(current());
         boolean broken = !prepared;
         if (repeat != ONE || broken) {
             if (index + 1 < order.size()) index++;
@@ -800,12 +866,12 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                 duck = 0.2f;
-                if (mp != null) Effects.volume(mp, duck);
+                if (mp != null) Effects.volume(mp, duck * gain);
                 break;
             case AudioManager.AUDIOFOCUS_GAIN:
                 hasFocus = true;
                 duck = 1;
-                if (mp != null) Effects.volume(mp, duck);
+                if (mp != null) Effects.volume(mp, duck * gain);
                 boolean go = resumeOnGain && video == null;
                 resumeOnGain = false;
                 if (go) play();
@@ -827,12 +893,16 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
             @Override public void onStop() { pauseAny(); }
             @Override public void onSkipToNext() { next(); }
             @Override public void onSkipToPrevious() { prev(); }
+            @Override public void onRewind() { skip(-15); }
+            @Override public void onFastForward() { skip(30); }
             @Override public void onSeekTo(long ms) { seek((int) (ms / 1000)); }
             @Override public void onSkipToQueueItem(long id) { jump((int) id); }
             @Override public void onPlayFromMediaId(String id, Bundle extras) { Lists.play(id); }
             @Override public void onPlayFromSearch(String q, Bundle extras) { Lists.playSearch(ctx, q); }
             @Override public void onCustomAction(String a, Bundle extras) {
-                if (a.equals("shuffle")) toggleShuffle();
+                if (a.equals("back")) skip(-15);
+                else if (a.equals("ahead")) skip(30);
+                else if (a.equals("shuffle")) toggleShuffle();
                 else if (a.equals("repeat")) toggleRepeat();
                 else if (a.equals("favorite") && current() != null && current().url == null) {
                     Playlists.get().toggleFavorite(current().rel);
@@ -853,12 +923,16 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SKIP_TO_NEXT
                         | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM
+                        | PlaybackState.ACTION_REWIND | PlaybackState.ACTION_FAST_FORWARD
                         | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH
                         | (t != null && t.live ? 0 : PlaybackState.ACTION_SEEK_TO))
                 .setActiveQueueItemId(index)
                 .setState(!isActive() ? PlaybackState.STATE_PAUSED : video == null && !prepared && t != null && t.url != null
                         ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_PLAYING, pos, video == null ? speed : 1);
-        if (video == null && t != null) {
+        if (video == null && talk(t)) {
+            b.addCustomAction("back", "15 Sekunden zurück", R.drawable.ic_rewind);
+            b.addCustomAction("ahead", "30 Sekunden vor", R.drawable.ic_forward);
+        } else if (video == null && t != null) {
             b.addCustomAction("shuffle", shuffle ? "Zufall aus" : "Zufall an", shuffle ? R.drawable.ic_shuffle_on : R.drawable.ic_shuffle);
             b.addCustomAction("repeat", REPEAT[repeat], repeat == ONE ? R.drawable.ic_repeat_one : repeat == ALL ? R.drawable.ic_repeat_on : R.drawable.ic_repeat);
             if (t.url == null) {

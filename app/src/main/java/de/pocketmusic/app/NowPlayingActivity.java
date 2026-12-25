@@ -131,8 +131,15 @@ public final class NowPlayingActivity extends BaseActivity {
         ((LinearLayout.LayoutParams) sleep.getLayoutParams()).weight = 4;
         root.addView(times);
 
-        shuffle = Ui.iconButton(this, R.drawable.ic_shuffle, "Zufall", Ui.TEXT, v -> p.toggleShuffle());
-        repeat = Ui.iconButton(this, R.drawable.ic_repeat, "Wiederholen", Ui.TEXT, v -> p.toggleRepeat());
+        shuffle = Ui.iconButton(this, R.drawable.ic_shuffle, "Zufall", Ui.TEXT, v -> {
+            if (Player.talk(p.current())) p.skip(-15);
+            else p.toggleShuffle();
+        });
+        repeat = Ui.iconButton(this, R.drawable.ic_repeat, "Wiederholen", Ui.TEXT, v -> {
+            if (p.current() != null && p.current().live) Recorder.get().toggle(p.current());
+            else if (Player.talk(p.current())) p.skip(30);
+            else p.toggleRepeat();
+        });
         toggle = Ui.roundButton(this, R.drawable.ic_play, "Abspielen", true, v -> p.toggle());
         ImageButton prev = Ui.iconButton(this, R.drawable.ic_prev, "Zurück", Ui.TEXT, v -> p.prev());
         ImageButton next = Ui.iconButton(this, R.drawable.ic_next, "Weiter", Ui.TEXT, v -> p.next());
@@ -217,6 +224,7 @@ public final class NowPlayingActivity extends BaseActivity {
         dur.setText(live ? "Live" : Ui.time(p.dur()));
         String extra = p.sleepAtEnd() ? "Stoppt nach diesem Titel" : p.sleepLeft() > 0 ? "Stoppt in " + p.sleepLeft() + " Min." : "";
         if (p.speed() != 1 && !live) extra = speed(p.speed()) + (extra.isEmpty() ? "" : "  ·  " + extra);
+        if (Recorder.get().station() != null) extra = "● Aufnahme " + Ui.time(Recorder.get().seconds()) + (extra.isEmpty() ? "" : "  ·  " + extra);
         sleep.setText(extra);
         if (dragging) return;
         seek.setMax(p.dur());
@@ -237,6 +245,18 @@ public final class NowPlayingActivity extends BaseActivity {
         shuffle.setContentDescription(p.shuffle() ? "Zufall ist an" : "Zufall ist aus");
         repeat.setImageDrawable(Ui.icon(this, p.repeat() == Player.ONE ? R.drawable.ic_repeat_one : R.drawable.ic_repeat, p.repeat() == Player.OFF ? Ui.TEXT : Ui.ACCENT));
         repeat.setContentDescription(Player.REPEAT[p.repeat()]);
+        if (Player.talk(t)) {
+            shuffle.setImageDrawable(new Jump(this, -15, Ui.TEXT));
+            shuffle.setContentDescription("15 Sekunden zurück");
+            repeat.setImageDrawable(new Jump(this, 30, Ui.TEXT));
+            repeat.setContentDescription("30 Sekunden vor");
+        }
+        shuffle.setVisibility(t != null && t.live ? View.INVISIBLE : View.VISIBLE);
+        if (t != null && t.live) {
+            boolean rec = Recorder.get().station() != null;
+            repeat.setImageDrawable(Ui.icon(this, rec ? R.drawable.ic_stop : R.drawable.ic_record, Theme.current(this).bad));
+            repeat.setContentDescription(rec ? "Aufnahme beenden" : "Radio aufnehmen");
+        }
         boolean liked = t != null && Playlists.get().isFavorite(t.rel);
         favorite.setVisibility(t != null && t.url != null ? View.INVISIBLE : View.VISIBLE);
         favorite.setImageDrawable(Ui.icon(this, liked ? R.drawable.ic_favorite : R.drawable.ic_favorite_border, liked ? Ui.ACCENT : Ui.TEXT));
@@ -272,7 +292,7 @@ public final class NowPlayingActivity extends BaseActivity {
         final List<String> names = new ArrayList<>(Arrays.asList("Gemeinsam hören", "Einschlaf-Timer", "Equalizer"));
         if (Player.canSpeed()) names.add("Geschwindigkeit");
         if (t != null) names.add("Teilen");
-        if (file) names.addAll(Arrays.asList("Songtext", "Zu Playlist hinzufügen", "Angaben und Cover bearbeiten", "Titel löschen"));
+        if (file) names.addAll(Arrays.asList("Ähnliche Lieder spielen", "Songtext", "Zu Playlist hinzufügen", "Angaben und Cover bearbeiten", "Titel löschen"));
         new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, i) -> {
             switch (names.get(i)) {
                 case "Gemeinsam hören": startActivity(new Intent(this, PartyActivity.class)); break;
@@ -280,6 +300,7 @@ public final class NowPlayingActivity extends BaseActivity {
                 case "Equalizer": startActivity(new Intent(this, EqualizerActivity.class)); break;
                 case "Geschwindigkeit": speedDialog(); break;
                 case "Teilen": Share.tracks(this, Collections.singletonList(t)); break;
+                case "Ähnliche Lieder spielen": Lists.playSimilar(this, t); break;
                 case "Songtext": startActivity(new Intent(this, LyricsActivity.class)); break;
                 case "Zu Playlist hinzufügen": Dialogs.addToPlaylist(this, Collections.singletonList(t), () -> { }); break;
                 case "Angaben und Cover bearbeiten": startActivity(new Intent(this, EditActivity.class).putExtra("id", t.id)); break;

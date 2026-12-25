@@ -32,6 +32,7 @@ final class Playlists {
 
     void init(Context c) {
         file = new File(c.getFilesDir(), "playlists.json");
+        lists.clear();
         if (!load(file)) {
             lists.clear();
             load(new File(file.getPath() + ".tmp"));
@@ -93,6 +94,13 @@ final class Playlists {
         save();
     }
 
+    /** Verschiebt einen Titel vor oder hinter einen anderen. */
+    void place(Playlist p, String rel, String next, boolean before) {
+        if (rel.equals(next) || !p.items.contains(next) || !p.items.remove(rel)) return;
+        p.items.add(p.items.indexOf(next) + (before ? 0 : 1), rel);
+        save();
+    }
+
     boolean isFavorite(String rel) { return find(FAVORITES).items.contains(rel); }
 
     void toggleFavorite(String rel) {
@@ -108,7 +116,8 @@ final class Playlists {
             for (int i = 0; i < p.items.size(); i++) {
                 String to = rels.get(p.items.get(i));
                 if (to == null) continue;
-                p.items.set(i, to);
+                if (p.items.contains(to)) p.items.remove(i--); // steht schon in der Liste
+                else p.items.set(i, to);
                 changed = true;
             }
         }

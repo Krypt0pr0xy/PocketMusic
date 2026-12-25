@@ -122,6 +122,13 @@ final class TrackList {
             run.add(() -> queue(l, false));
             names.add("Zu Playlist hinzufügen");
             run.add(() -> Dialogs.addToPlaylist(a, l, this::clear));
+            if (one != null) {
+                names.add("Ähnliche Lieder spielen");
+                run.add(() -> {
+                    Lists.playSimilar(a, one);
+                    clear();
+                });
+            }
             names.add("Automatisch ordnen");
             run.add(() -> {
                 SortActivity.open(a, l);

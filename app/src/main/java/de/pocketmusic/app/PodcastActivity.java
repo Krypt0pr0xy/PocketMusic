@@ -90,7 +90,11 @@ public final class PodcastActivity extends BaseActivity implements Downloader.Li
                 h.title.setTextColor(e.equals(now) || (file != null && file.equals(now)) ? Ui.ACCENT : Ui.TEXT);
                 String state = file != null ? "Auf dem Handy" : d == null || d.state == Downloader.DONE ? "" : d.state == Downloader.WAIT ? "Wartet"
                         : d.state == Downloader.ERROR ? d.error : d.size > 0 ? "Lädt " + d.got * 100 / d.size + " %" : "Lädt …";
-                String time = e.dur > 0 ? Ui.time(e.dur) : "";
+                Track where = file != null ? file : e;
+                int at = VideoStore.position(where.rel) / 1000, dur = Math.max(e.dur, where.dur);
+                boolean heard = Podcasts.heard(PodcastActivity.this, e);
+                h.title.setAlpha(heard ? 0.6f : 1);
+                String time = heard ? "Gehört" : at > 0 && dur > at ? "Noch " + Math.max(1, (dur - at) / 60) + " Min." : e.dur > 0 ? Ui.time(e.dur) : "";
                 h.sub.setText(time + (time.isEmpty() || state.isEmpty() ? "" : "  ·  ") + state);
                 boolean busy = d != null && d.active();
                 h.icon(file != null ? R.drawable.ic_check : busy ? R.drawable.ic_close : R.drawable.ic_download,
@@ -102,6 +106,17 @@ public final class PodcastActivity extends BaseActivity implements Downloader.Li
         list.setOnItemClickListener((p, v, i, id) -> {
             Object o = p.getItemAtPosition(i);
             if (o != null) play((Track) o);
+        });
+        list.setOnItemLongClickListener((p, v, i, id) -> {
+            Object o = p.getItemAtPosition(i);
+            if (o == null) return false;
+            final Track e = (Track) o;
+            final boolean heard = Podcasts.heard(this, e);
+            new android.app.AlertDialog.Builder(this).setTitle(e.display()).setItems(new String[]{heard ? "Als ungehört markieren" : "Als gehört markieren"}, (d, n) -> {
+                Podcasts.setHeard(this, e, !heard);
+                adapter.notifyDataSetChanged();
+            }).show();
+            return true;
         });
         update();
         load();
@@ -173,7 +188,7 @@ public final class PodcastActivity extends BaseActivity implements Downloader.Li
                 if (image.isEmpty()) image = found.image;
                 update();
                 adapter.set(found.episodes);
-                info.setText(found.episodes.isEmpty() ? "Keine Folgen gefunden." : found.episodes.size() + " Folgen. Antippen hört direkt, der Pfeil lädt auf das Handy.");
+                info.setText(found.episodes.isEmpty() ? "Keine Folgen gefunden." : found.episodes.size() + " Folgen. Antippen hört direkt, der Pfeil lädt auf das Handy, langes Drücken markiert als gehört.");
             });
         }, "podcast").start();
     }

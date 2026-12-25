@@ -2,7 +2,6 @@ package de.pocketmusic.app;
 
 import android.app.AlertDialog;
 import android.os.Bundle;
-import android.widget.ListView;
 
 import de.pocketmusic.app.Library.Track;
 import de.pocketmusic.app.Playlists.Playlist;
@@ -12,6 +11,7 @@ import java.util.List;
 public final class PlaylistActivity extends BaseActivity {
     private Playlist playlist;
     private RowAdapter<Track> adapter;
+    private DragList list;
     private TrackList tracks;
     private Header head;
 
@@ -28,12 +28,19 @@ public final class PlaylistActivity extends BaseActivity {
             if (Playlists.get().all().contains(playlist)) recreate(playlist.name);
             else finish();
         })).setVisibility(Playlists.isFavorites(playlist) ? android.view.View.GONE : android.view.View.VISIBLE);
-        ListView list = fill(Ui.list(this));
         adapter = RowAdapter.tracks(this);
+        adapter.drag = true;
+        list = fill(new DragList(this, adapter, this::moved));
         head = new Header(this, list, "list:" + playlist.name, adapter,
                 Ui.iconButton(this, R.drawable.ic_add, "Titel hinzufügen", Ui.TEXT, v -> pick()),
                 Ui.iconButton(this, R.drawable.ic_share, "Teilen", Ui.TEXT, v -> Share.playlist(this, playlist.name, adapter.items)));
         tracks = new TrackList(this, list, adapter, playlist, TrackList.player(this, adapter));
+    }
+
+    private void moved(int from, int to) { // die Anzeige ist schon umgestellt
+        Track t = adapter.items.get(to), next = adapter.items.get(from < to ? to - 1 : to + 1);
+        Playlists.get().place(playlist, t.rel, next.rel, to < from);
+        onLibraryChanged();
     }
 
     private void recreate(String name) {
@@ -65,6 +72,7 @@ public final class PlaylistActivity extends BaseActivity {
 
     @Override
     public void onLibraryChanged() {
+        if (list.dragging()) return;
         tracks.set(Playlists.get().tracks(playlist));
         head.update("Noch keine Titel. Mit + kommen welche dazu.");
     }
