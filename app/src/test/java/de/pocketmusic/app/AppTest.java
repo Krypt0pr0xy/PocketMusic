@@ -613,6 +613,15 @@ public class AppTest {
         }
         Theme.setStyle(c, Theme.STYLES[0]);
         Theme.setMode(c, Theme.DARK);
+        long[] use = Storage.usage();
+        assertEquals(7000, use[0]);
+        assertEquals(use[5], use[0] + use[1] + use[2] + use[3] + use[4]);
+        Activity home = look(MainActivity.class, "x");
+        ((View) ((BaseActivity) home).root.getParent()).scrollTo(0, 5000);
+        suffix = "-unten";
+        save(home);
+        suffix = "";
+        look(DownloadActivity.class, "x");
         look(PartyActivity.class, "x");
         look(PodcastsActivity.class, "x");
         look(QueueActivity.class, "x");

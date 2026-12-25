@@ -11,6 +11,9 @@ public final class SettingsActivity extends BaseActivity {
         super.onCreate(b);
         scrollScreen("Einstellungen");
 
+        label("Speicher");
+        add(new Storage(this, true).view);
+
         label("Design");
         View[] v = new View[Theme.STYLES.length];
         for (int i = 0; i < v.length; i++) {

@@ -28,6 +28,7 @@ public final class MainActivity extends BaseActivity {
     private Button wifi, fromPc;
     private LinearLayout content;
     private String shown = "";
+    private Storage storage;
 
     @Override protected int tab() { return HOME; }
     @Override protected boolean top() { return true; }
@@ -50,6 +51,11 @@ public final class MainActivity extends BaseActivity {
         content = Ui.column(this);
         content.setClipChildren(false);
         root.addView(content);
+        storage = new Storage(this, true);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+        sp.topMargin = Ui.dp(this, 20);
+        sp.bottomMargin = Ui.dp(this, 16);
+        root.addView(storage.view, sp);
         askPermissions();
         if (b == null) voice(getIntent());
     }
@@ -102,6 +108,7 @@ public final class MainActivity extends BaseActivity {
     @Override
     public void onLibraryChanged() {
         showPc();
+        storage.update();
         List<Track> recent = first(Lists.tracks("auto:recent")), fresh = first(Lists.tracks("auto:new")), top = first(Lists.tracks("auto:top")),
                 radio = first(Radio.get().stations());
         List<Podcasts.Podcast> pods = Podcasts.get().all();

@@ -17,6 +17,7 @@ import java.io.IOException;
 /** Musik und Videos über einen Link laden, auch über „Teilen“ aus dem Browser. */
 public final class DownloadActivity extends BaseActivity implements Downloader.Listener {
     private EditText link;
+    private Storage storage;
     private RowAdapter<Item> adapter;
     private final Runnable tick = new Runnable() {
         @Override
@@ -37,6 +38,8 @@ public final class DownloadActivity extends BaseActivity implements Downloader.L
                 Ui.button(this, "Laden", true, v -> load(link.getText().toString()))));
         add(Ui.text(this, "Link zu einer Datei, zu einer Seite mit eingebetteter Datei, zu einem Podcast-Feed (neueste Folge) oder zu einem Audiobeitrag von srf.ch. "
                 + "YouTube, Spotify und Ähnliches gehen nicht.", 14, Ui.MUTED));
+        storage = new Storage(this, false);
+        add(storage.view);
         ListView list = fill(Ui.list(this));
         adapter = new RowAdapter<Item>(this, RowAdapter.PLAIN) {
             @Override
@@ -134,5 +137,9 @@ public final class DownloadActivity extends BaseActivity implements Downloader.L
         super.onPause();
     }
 
-    @Override public void onDownloadsChanged() { adapter.set(Downloader.get().list()); }
+    @Override
+    public void onDownloadsChanged() {
+        adapter.set(Downloader.get().list());
+        storage.update();
+    }
 }
