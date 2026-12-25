@@ -1,5 +1,6 @@
 package de.pocketmusic.app;
 
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -10,6 +11,8 @@ import android.widget.EditText;
 import android.widget.ListView;
 
 import de.pocketmusic.app.Downloader.Item;
+
+import java.io.IOException;
 
 /** Musik und Videos über einen Link laden, auch über „Teilen“ aus dem Browser. */
 public final class DownloadActivity extends BaseActivity implements Downloader.Listener {
@@ -30,8 +33,9 @@ public final class DownloadActivity extends BaseActivity implements Downloader.L
         link = add(Ui.edit(this, "https://…"));
         link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         add(Ui.row(this, Ui.button(this, "Einfügen", false, v -> paste()),
+                Ui.button(this, "Anhören", false, v -> listen(link.getText().toString())),
                 Ui.button(this, "Laden", true, v -> load(link.getText().toString()))));
-        add(Ui.text(this, "Link zu einer Datei, zu einer Seite mit eingebetteter Datei oder zu einem Podcast-Feed (neueste Folge). "
+        add(Ui.text(this, "Link zu einer Datei, zu einer Seite mit eingebetteter Datei, zu einem Podcast-Feed (neueste Folge) oder zu einem Audiobeitrag von srf.ch. "
                 + "YouTube, Spotify und Ähnliches gehen nicht.", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
         adapter = new RowAdapter<Item>(this, false) {
@@ -66,7 +70,42 @@ public final class DownloadActivity extends BaseActivity implements Downloader.L
     }
 
     private void share(Intent i) {
-        if (Intent.ACTION_SEND.equals(i.getAction())) load(i.getStringExtra(Intent.EXTRA_TEXT));
+        if (!Intent.ACTION_SEND.equals(i.getAction())) return;
+        final String text = i.getStringExtra(Intent.EXTRA_TEXT), url = Downloader.findLink(text);
+        if (url == null || !Srf.match(url)) {
+            load(text);
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Beitrag von SRF").setItems(new String[]{"Direkt hören (braucht Internet)", "Auf das Handy laden"}, (d, n) -> {
+            if (n == 0) listen(url);
+            else load(url);
+        }).show();
+    }
+
+    private void listen(final String text) {
+        Ui.toast(this, "Öffnet den Beitrag …");
+        new Thread(() -> {
+            Library.Track t = null;
+            String e = null;
+            try {
+                t = Downloader.stream(text);
+            } catch (Library.StoreException x) {
+                e = x.getMessage();
+            } catch (IOException | RuntimeException x) {
+                e = "Verbindung fehlgeschlagen. Stimmt der Link?";
+            }
+            final Library.Track found = t;
+            final String error = e;
+            Ui.MAIN.post(() -> {
+                if (isFinishing()) return;
+                if (found == null) {
+                    Ui.toast(this, error);
+                    return;
+                }
+                Player.get().playList(java.util.Collections.singletonList(found), 0);
+                startActivity(new Intent(this, NowPlayingActivity.class));
+            });
+        }, "listen").start();
     }
 
     private void paste() {

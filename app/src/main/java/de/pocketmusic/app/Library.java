@@ -48,6 +48,8 @@ final class Library {
         final File file;
         final boolean video;
         final long size, modified;
+        /** Bildadresse bei Beiträgen aus dem Internet, sonst leer */
+        String image = "";
         /** Adresse bei Radio und Podcasts, sonst null. live = Sender ohne Anfang und Ende */
         final String url;
         final boolean live;

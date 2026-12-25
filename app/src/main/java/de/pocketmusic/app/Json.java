@@ -45,12 +45,16 @@ final class Json {
 
     /** Liest höchstens max Byte als UTF-8 und schließt den Strom. */
     static String text(InputStream in, int max) throws IOException {
+        String s = new String(bytes(in, max), Library.UTF8);
+        return s.startsWith("\uFEFF") ? s.substring(1) : s;
+    }
+
+    static byte[] bytes(InputStream in, int max) throws IOException {
         try {
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             byte[] buf = new byte[16384];
             for (int n; b.size() < max && (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-            String s = new String(b.toByteArray(), Library.UTF8);
-            return s.startsWith("\uFEFF") ? s.substring(1) : s;
+            return b.toByteArray();
         } finally {
             Library.close(in);
         }

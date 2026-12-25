@@ -114,6 +114,15 @@ class ApiTest(Base):
         self.control("foo", expect=400)
         self.control("volume", "101", expect=400)
 
+    def test_srf(self):
+        from pocketmusic import downloader as d
+        self.assertTrue(d.SRF.match("https://www.srf.ch/audio/maloney/der-klabautermann?id=AUDI20261004_NR_0002#played"))
+        self.assertFalse(d.SRF.match("https://www.srf.ch/feed/podcast/sd/x.xml"))
+        c = {"urn": "u", "title": "Folge", "resourceList": [{"url": "https://x/a.m3u8"}, {"url": "https://x/a.mp3"}]}
+        self.assertEqual(("https://x/a.mp3", "Folge"), d.srf_parse({"chapterUrn": "u", "chapterList": [c]}))
+        with self.assertRaises(d.DownloadError):
+            d.srf_parse({"chapterUrn": "u", "chapterList": [{**c, "blockReason": "STARTDATE"}]})
+
     def test_downloads(self):
         data = os.urandom(400000)
 

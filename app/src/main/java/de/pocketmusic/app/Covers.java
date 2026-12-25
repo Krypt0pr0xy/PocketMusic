@@ -56,6 +56,22 @@ final class Covers {
         return Bitmap.createScaledBitmap(b, Math.max(1, b.getWidth() * max / size), Math.max(1, b.getHeight() * max / size), true);
     }
 
+    /** Bild aus dem Internet, null wenn es nicht klappt */
+    static Bitmap fetch(String url, int max) {
+        if (!url.startsWith("http")) return null;
+        try {
+            byte[] d = Json.bytes(Downloader.open(url).getInputStream(), 8 << 20);
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(d, 0, d.length, o);
+            sample(o, max);
+            return scale(BitmapFactory.decodeByteArray(d, 0, d.length, o), max);
+        } catch (IOException | RuntimeException e) {
+            android.util.Log.d("PocketMusic", "Bild nicht geladen: " + e);
+            return null;
+        }
+    }
+
     /** Bild aus der Galerie als Cover übernehmen */
     static void save(Context c, Track t, Uri image) throws IOException {
         BitmapFactory.Options o = new BitmapFactory.Options();
@@ -68,6 +84,10 @@ final class Covers {
         Bitmap b = scale(BitmapFactory.decodeStream(in, null, o), 700);
         Library.close(in);
         if (b == null) throw new IOException("Kein Bild");
+        store(t, b);
+    }
+
+    static void store(Track t, Bitmap b) throws IOException {
         FileOutputStream out = new FileOutputStream(Edits.cover(t));
         try {
             b.compress(Bitmap.CompressFormat.JPEG, 90, out);

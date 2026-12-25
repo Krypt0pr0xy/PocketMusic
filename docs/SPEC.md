@@ -29,7 +29,7 @@ Gestaltung: Stile wie in den anderen Pocket-Apps (Standard, Kontrast, Feuilleton
 6. **Playlists:** anlegen, umbenennen, löschen, Titel hinzufügen und entfernen. „Favoriten“ ist fest vorhanden. Automatische Listen: neu, zuletzt gehört, meistgespielt.
 7. **WLAN-Zugriff:** Ein/Aus, Adresse, PIN, Taste „Neue PIN“.
 8. **Einstellungen:** Design, Helligkeit, automatische Update-Suche, Update-Suche von Hand, Android-Einstellungen.
-9. **Link laden:** Link einfügen oder aus dem Browser teilen, Liste mit Fortschritt. Geladen werden direkte Dateilinks, in Seiten eingebettete Dateien und die neueste Folge eines Podcast-Feeds. Portale mit eigenem Player (YouTube, Spotify) gehen nicht.
+9. **Link laden:** Link einfügen oder aus dem Browser teilen, Liste mit Fortschritt. Geladen werden direkte Dateilinks, in Seiten eingebettete Dateien die neueste Folge eines Podcast-Feeds und Audiobeiträge von srf.ch (`Srf.java`: Kennung aus der Seite, Datei aus der Schnittstelle `il.srgssr.ch`; bei mehreren Beiträgen der erste, Gesperrtes und noch nicht Veröffentlichtes nicht). „Anhören“ spielt den Link direkt, ohne zu laden. Portale mit eigenem Player (YouTube, Spotify) gehen nicht.
 10. **Freie Musik:** Suche im Internet Archive, nur Werke mit Creative-Commons-Lizenz oder gemeinfreie. Dateien einzeln oder zusammen laden.
 11. **Radio:** Sendersuche über radio-browser.info oder eigene Adresse, Sender merken.
 12. **Podcasts:** Suche über Apple Podcasts oder Feed-Adresse, abonnieren, Folgen direkt hören oder laden. Auf Wunsch lädt die App neue Folgen beim Öffnen selbst (nur WLAN, höchstens alle 6 Stunden, höchstens drei je Podcast). Geladene Folgen liegen in `Music/Podcasts` und zählen nicht zu „Alle Titel“.

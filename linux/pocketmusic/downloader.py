@@ -1,6 +1,7 @@
 """Lädt Musik und Videos über einen Link, gleiche Regeln wie Downloader.java."""
 import html
 import itertools
+import json
 import re
 import threading
 import urllib.error
@@ -23,6 +24,11 @@ TYPES = {"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/mp4": "m4a", "audio/x-m
          "video/3gpp": "3gp", "video/x-matroska": "mkv", "video/webm": "webm", "audio/webm": "webm",
          "video/quicktime": "mov", "video/x-msvideo": "avi"}
 KEEP = 20
+# Audiobeiträge von srf.ch, siehe Srf.java
+SRF = re.compile(r"https?://((www|m)\.)?srf\.ch/(?!feed/)(?!.*\.(mp3|m4a|xml)([?#]|$))", re.I)
+SRF_URN = re.compile(r"urn(?::|%3A)srf(?::|%3A)audio(?::|%3A)([0-9A-Za-z-]{8,64})", re.I)
+SRF_API = "https://il.srgssr.ch/integrationlayer/2.1/mediaComposition/byUrn/urn:srf:audio:"
+SRF_BLOCKED = {"STARTDATE": "SRF hat diese Folge noch nicht veröffentlicht.", "ENDDATE": "SRF bietet diese Folge nicht mehr an."}
 
 
 class DownloadError(Exception):
@@ -53,6 +59,19 @@ def file_name(headers, url, ctype):
     if n and library.kind(n):
         return n
     return library.clean(f"{n or 'Download'}.{TYPES[ctype]}") if ctype in TYPES else None
+
+
+def srf_parse(o):
+    """(Adresse, Titel) oder None. Gesperrte Beiträge ergeben eine Meldung, auch wenn SRF die Adresse schon nennt."""
+    for c in o["chapterList"]:
+        if c.get("urn") != o.get("chapterUrn"):
+            continue
+        if c.get("blockReason"):
+            raise DownloadError(SRF_BLOCKED.get(c["blockReason"], "SRF hat diese Folge gesperrt."))
+        for r in c.get("resourceList") or []:
+            if re.match(r"https://[^?]+\.(mp3|m4a|aac)(\?|$)", r.get("url", ""), re.I) and not r.get("drmList"):
+                return r["url"], c.get("title") or ""
+    return None
 
 
 class Downloader:
@@ -95,7 +114,10 @@ class Downloader:
                 continue
             i["state"] = "run"
             try:
-                self._fetch(i, i["url"], True)
+                srf = self._srf(i["url"]) if SRF.match(i["url"]) else None
+                if srf:
+                    i["title"] = srf[1]
+                self._fetch(i, srf[0] if srf else i["url"], not srf)
                 i["state"] = "done"
             except Cancelled:
                 i["state"] = "error"
@@ -110,12 +132,33 @@ class Downloader:
             except Exception:
                 i.update(error="Verbindung fehlgeschlagen. Stimmt der Link?", state="error")
 
+    def _text(self, url):
+        with self.opener.open(urllib.request.Request(url, headers={"User-Agent": "PocketMusic"}), timeout=30) as r:
+            return r.read(6 << 20).decode("utf-8", "replace")
+
+    def _srf(self, url):
+        ids = SRF_URN.findall(url) or list(dict.fromkeys(SRF_URN.findall(self._text(url))))
+        blocked = None
+        for n in ids[:8]:
+            try:
+                found = srf_parse(json.loads(self._text(SRF_API + n)))
+                if found:
+                    return found
+            except DownloadError as e:
+                blocked = blocked or e
+        if blocked:
+            raise blocked if len(ids) == 1 else DownloadError("Auf dieser Seite ist keine abspielbare Folge. Bitte eine einzelne Folge öffnen und deren Link nehmen.")
+        return None
+
     def _fetch(self, i, url, may_be_page):
         with self.opener.open(urllib.request.Request(url, headers={"User-Agent": "PocketMusic"}), timeout=30) as r:
             ctype = r.headers.get_content_type() if r.headers.get("Content-Type") else ""
             page = ctype.startswith("text/") or ctype.endswith(("xml", "json"))
             name = None if page else file_name(r.headers, r.url, ctype)
             if name:
+                own = library.clean(i.get("title", "").replace("/", "-").replace(".", " ").strip() + "." + name.rsplit(".", 1)[-1])
+                if i.get("title") and library.kind(own):
+                    name = own
                 size = int(r.headers.get("Content-Length") or -1)
                 if size > self.lib.free() - self.reserve:
                     raise DownloadError("Der Speicher ist voll.")

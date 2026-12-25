@@ -463,6 +463,35 @@ public class AppTest {
     }
 
     @Test
+    public void srf() throws Exception {
+        String page = "https://www.srf.ch/audio/maloney/der-klabautermann?id=AUDI20261004_NR_0002#played";
+        assertTrue(Srf.match(page));
+        assertFalse(Srf.match("https://www.srf.ch/feed/podcast/sd/x.xml"));
+        assertFalse(Srf.match("https://notsrf.ch/audio/x"));
+        assertEquals("[ef8bed0e-d20f, aaaaaaaa-1]", Srf.ids("urn:srf:audio:ef8bed0e-d20f&quot; urn:srf:video:bbbbbbbb-1 urn:srf:audio:ef8bed0e-d20f urn%3Asrf%3Aaudio%3Aaaaaaaaa-1").toString());
+        String json = "{'chapterUrn':'u1','show':{'title':'Maloney'},'chapterList':[{'urn':'u0','title':'Falsch'},{'urn':'u1','title':'Der Klabautermann',"
+                + "'duration':1495300,'imageUrl':'https://x/b.jpg'%s,'resourceList':[{'url':'https://x/a.m3u8'},{'url':'https://x/a.mp3'}]}]}";
+        Library.Track t = Srf.parse(String.format(json, ""));
+        assertEquals("https://x/a.mp3 Der Klabautermann Maloney 1495", t.url + " " + t.title + " " + t.artist + " " + t.dur);
+        try {
+            Srf.parse(String.format(json, ",'blockReason':'STARTDATE'"));
+            org.junit.Assert.fail();
+        } catch (Library.StoreException e) {
+            assertTrue(e.getMessage().contains("noch nicht"));
+        }
+        if (System.getenv("LIVE") == null) return;
+        t = Downloader.stream(page);
+        assertEquals("Der Klabautermann", t.title);
+        JSONObject d = download(page);
+        assertEquals(d.toString(), "done", d.getString("state"));
+        assertEquals("Der Klabautermann.mp3", d.getString("name"));
+        Library.Track f = Library.get().byRel("Music/Podcasts/Der Klabautermann.mp3");
+        assertEquals("Maloney", f.artist);
+        assertTrue(Edits.cover(f).length() > 1000);
+        assertEquals(23924973, f.size);
+    }
+
+    @Test
     public void archive() throws Exception {
         assertNull(Archive.query(" -\" ", false));
         assertTrue(Archive.query("Jazz\" OR x", true).startsWith("(title:\"jazz\" OR creator:\"jazz\" OR subject:\"jazz\") AND (title:\"or\""));

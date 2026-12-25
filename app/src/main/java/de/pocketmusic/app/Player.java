@@ -821,9 +821,9 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         if (t == null || t.equals(artOf)) return;
         artOf = t;
         art = null;
-        if (t.url != null) return;
+        if (t.url != null && t.image.isEmpty()) return;
         new Thread(() -> {
-            final Bitmap b = Covers.load(ctx, t, 320);
+            final Bitmap b = t.url != null ? Covers.fetch(t.image, 320) : Covers.load(ctx, t, 320);
             if (b != null) Ui.MAIN.post(() -> {
                 if (!t.equals(artOf)) return;
                 art = b;

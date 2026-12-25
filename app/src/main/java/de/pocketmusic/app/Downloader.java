@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 
 /**
  * Lädt Musik und Videos über einen Link: direkt auf eine Datei, auf eine Seite, die eine Datei einbindet,
- * oder auf einen Podcast-Feed (neueste Folge).
+ * auf einen Podcast-Feed (neueste Folge) oder auf einen Audiobeitrag von SRF.
  */
 final class Downloader {
     static final int WAIT = 0, RUN = 1, DONE = 2, ERROR = 3;
@@ -171,7 +171,9 @@ final class Downloader {
         i.state = RUN;
         changed();
         try {
-            fetch(i, i.url, true);
+            Library.Track srf = Srf.match(i.url) ? Srf.find(i.url) : null;
+            if (srf == null) fetch(i, i.url, true);
+            else srf(i, srf);
             i.state = DONE;
         } catch (Cancelled e) {
             i.state = ERROR;
@@ -186,6 +188,49 @@ final class Downloader {
             changed();
         }
     }
+
+    /** Beitrag von SRF mit Titel, Sendung und Bild */
+    private void srf(Item i, Library.Track s) throws IOException {
+        i.title = i.name = s.title;
+        i.dir = Podcasts.DIR;
+        fetch(i, s.url, false);
+        Library.Track t = Library.get().byRel("Music/" + i.dir + "/" + i.name);
+        if (t == null) return;
+        android.graphics.Bitmap b = Covers.fetch(s.image, 700);
+        if (b != null) Covers.store(t, b);
+        Library.get().edit(t, s.title, s.artist, s.artist);
+    }
+
+    /** Titel zum direkten Anhören aus denselben Links wie beim Laden. Nicht im Hauptthread */
+    static Library.Track stream(String text) throws IOException {
+        String link = findLink(text);
+        if (link == null) throw new Library.StoreException("Das ist kein Link. Er muss mit http:// oder https:// beginnen.");
+        Library.Track srf = Srf.match(link) ? Srf.find(link) : null;
+        if (srf != null) return srf;
+        for (int n = 0; n < 2 && link != null; n++) {
+            HttpURLConnection c = open(link);
+            try {
+                String type = type(c);
+                if (page(type)) {
+                    link = n == 0 ? embedded(c.getInputStream(), c.getURL()) : null;
+                    continue;
+                }
+                String name = name(c, type);
+                if (name == null) break;
+                if (Library.videoType(name)) throw new Library.StoreException("Videos bitte laden, direkt anhören geht nur mit Musik.");
+                return new Library.Track(link, name.substring(0, name.lastIndexOf('.')), String.valueOf(c.getURL().getHost()), 0, false);
+            } finally {
+                c.disconnect();
+            }
+        }
+        throw new Library.StoreException("Unter diesem Link liegt keine Musik- oder Videodatei.");
+    }
+
+    private static String type(HttpURLConnection c) {
+        return c.getContentType() == null ? "" : c.getContentType().split(";")[0].trim().toLowerCase(Locale.US);
+    }
+
+    private static boolean page(String type) { return type.startsWith("text/") || type.endsWith("xml") || type.endsWith("json"); }
 
     private static void fail(Item i, String message) {
         i.error = message;
@@ -224,9 +269,9 @@ final class Downloader {
         HttpURLConnection c = open(link);
         String next = null;
         try {
-            String type = c.getContentType() == null ? "" : c.getContentType().split(";")[0].trim().toLowerCase(Locale.US);
+            String type = type(c);
             InputStream in = new BufferedInputStream(c.getInputStream(), 65536);
-            boolean page = type.startsWith("text/") || type.endsWith("xml") || type.endsWith("json");
+            boolean page = page(type);
             String name = page ? null : name(c, type);
             if (name == null) {
                 if (page && mayBePage) next = embedded(in, c.getURL());
