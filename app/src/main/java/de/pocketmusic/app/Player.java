@@ -77,6 +77,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     private boolean prepared, playing, hasFocus, resumeOnGain;
     private VideoTarget video;
     private MediaSession session;
+    /** Zählt hoch, damit eine späte Antwort nicht den falschen Titel startet */
+    private int resolving;
     private final Runnable autosave = new Runnable() {
         @Override
         public void run() {
@@ -492,6 +494,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     private void load(int ms) {
         Track t = current();
+        resolving++;
         endFade();
         dropNext();
         prepared = false;
@@ -506,7 +509,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         if (mp == null) mp = create();
         else mp.reset();
         applied = 1;
-        try {
+        if (t.url != null && t.stream == null && Srf.match(t.url)) resolve(mp, t);
+        else try {
             open(mp, t);
         } catch (IOException | RuntimeException e) {
             // verzögert, damit eine Liste voller defekter Dateien keinen Rekursionsstapel aufbaut
@@ -516,6 +520,30 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
             });
         }
         changed();
+    }
+
+    /** Folgen von SRF nennen nur eine Seite: erst die Adresse der Datei holen, dann abspielen. */
+    private void resolve(final MediaPlayer m, final Track t) {
+        final int mine = ++resolving;
+        new Thread(() -> {
+            String url = null;
+            try {
+                Track found = Srf.find(t.url);
+                if (found != null) url = found.url;
+            } catch (IOException | RuntimeException e) {
+                Log.w("PocketMusic", "Folge nicht erreichbar", e);
+            }
+            t.stream = url;
+            Ui.MAIN.post(() -> {
+                if (mine != resolving || m != mp || prepared || !t.equals(current())) return; // inzwischen läuft etwas anderes
+                try {
+                    if (t.stream == null) failed();
+                    else open(m, t);
+                } catch (IOException | RuntimeException e) {
+                    failed();
+                }
+            });
+        }, "resolve").start();
     }
 
     private MediaPlayer create() {
@@ -530,7 +558,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     private static void open(MediaPlayer m, Track t) throws IOException {
         if (Effects.session() > 0) m.setAudioSessionId(Effects.session());
         m.setAudioStreamType(AudioManager.STREAM_MUSIC);
-        m.setDataSource(t.url != null ? t.url : t.file.getAbsolutePath());
+        m.setDataSource(t.stream != null ? t.stream : t.url != null ? t.url : t.file.getAbsolutePath());
         m.prepareAsync();
     }
 

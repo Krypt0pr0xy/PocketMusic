@@ -53,6 +53,8 @@ final class Library {
         /** Adresse bei Radio und Podcasts, sonst null. live = Sender ohne Anfang und Ende */
         final String url;
         final boolean live;
+        /** Aufgelöste Adresse, wenn url nur eine Seite nennt (SRF) */
+        volatile String stream;
         volatile String title = "", artist = "", album = "";
         volatile int dur, no;
         volatile boolean meta;

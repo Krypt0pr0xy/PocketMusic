@@ -14,7 +14,9 @@ import de.pocketmusic.app.Library.Track;
 import de.pocketmusic.app.Podcasts.Podcast;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 /** Folgen eines Podcasts: antippen hört direkt, der Pfeil rechts lädt auf das Handy. */
 public final class PodcastActivity extends BaseActivity implements Downloader.Listener {
@@ -105,36 +107,17 @@ public final class PodcastActivity extends BaseActivity implements Downloader.Li
         load();
     }
 
-    /** Geladene Folgen vom Handy, andere direkt aus dem Internet */
-    private void play(final Track e) {
-        Track file = Podcasts.file(this, e);
-        if (file != null || !Srf.match(e.url)) {
-            start(file != null ? file : e);
-            return;
+    /** Spielt ab dieser Folge weiter durch die Liste; geladene Folgen vom Handy, andere aus dem Internet. */
+    private void play(Track e) {
+        List<Track> l = new ArrayList<>();
+        int at = 0;
+        for (Track x : adapter.items) {
+            Track file = Podcasts.file(this, x);
+            if (x == e) at = l.size();
+            l.add(file != null ? file : x);
         }
-        Ui.toast(this, "Öffnet die Folge …");
-        new Thread(() -> {
-            Track t = null;
-            String error = "Nicht erreichbar. Besteht eine Internetverbindung?";
-            try {
-                t = Downloader.stream(e.url);
-            } catch (Library.StoreException x) {
-                error = x.getMessage();
-            } catch (IOException | RuntimeException x) {
-                android.util.Log.w("PocketMusic", "Folge nicht erreichbar", x);
-            }
-            final Track found = t;
-            final String message = error;
-            Ui.MAIN.post(() -> {
-                if (isFinishing()) return;
-                if (found == null) Ui.toast(this, message);
-                else start(found);
-            });
-        }, "episode").start();
-    }
-
-    private void start(Track t) {
-        if (!t.equals(Player.get().current())) Player.get().playList(Collections.singletonList(t), 0);
+        if (!l.get(at).equals(Player.get().current())) Player.get().playList(l, at);
+        else if (!Player.get().isPlaying()) Player.get().toggle();
         NowPlayingActivity.open(this);
     }
 

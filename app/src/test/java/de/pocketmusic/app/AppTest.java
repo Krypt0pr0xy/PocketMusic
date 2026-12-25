@@ -660,9 +660,33 @@ public class AppTest {
         assertEquals(61, f.episodes.get(0).dur);
         assertTrue(Srf.match(f.episodes.get(0).url));
         assertEquals("[12345678-a]", Srf.ids(f.episodes.get(0).url).toString());
+        // Weiter und Zurück gehen durch die Folgen
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(60000, 0));
+        java.util.List<Library.Track> eps = new java.util.ArrayList<>();
+        for (int n = 1; n < 4; n++) eps.add(new Library.Track("https://x.y/" + n + ".mp3", "Folge " + n, "Sendung", 60, false));
+        Player.get().playList(eps, 0);
+        idle();
+        Player.get().next();
+        idle();
+        assertEquals("Folge 2", Player.get().current().display());
+        assertTrue(Player.get().isPlaying());
+        Player.get().prev();
+        assertEquals("Folge 1", Player.get().current().display());
+        Player.get().pause();
         if (System.getenv("LIVE") == null) return;
         l = Podcasts.search("Philipp Maloney");
         assertEquals("Maloney", l.get(0).title);
+        java.util.List<Library.Track> all = Podcasts.load(l.get(0).url).episodes; // Folgen von SRF: Adresse kommt erst beim Abspielen
+        Player.get().playList(all, 0);
+        Player.get().next(); // überholt die erste Anfrage
+        for (int i = 0; i < 1000 && !Player.get().sounding(); i++) {
+            idle();
+            Thread.sleep(20);
+        }
+        assertTrue(Player.get().sounding());
+        assertEquals(all.get(1), Player.get().current());
+        assertTrue(all.get(1).stream.contains(".mp3"));
+        Player.get().pause();
         java.util.List<Podcasts.Podcast> todo = new java.util.ArrayList<>(Arrays.asList(l.get(0)));
         for (String u : new String[]{"https://www.srf.ch/feed/podcast/sd/5ba1cc91-64f2-4583-a72c-7d8194d7b163.xml", "https://kickbasepodcast.podigee.io/feed/mp3",
                 "https://anchor.fm/s/ed19c1c8/podcast/rss"}) todo.add(new Podcasts.Podcast(u, "Test"));

@@ -59,7 +59,7 @@ public final class Share extends ContentProvider {
         boolean video = false;
         for (Track t : l) {
             if (t.file != null) uris.add(uri(t));
-            else links.append(t.display()).append('\n').append(t.url).append('\n');
+            else links.append(t.display()).append('\n').append(t.stream != null ? t.stream : t.url).append('\n');
             video |= t.video;
         }
         if (uris.isEmpty()) {

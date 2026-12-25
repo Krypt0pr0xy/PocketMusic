@@ -151,10 +151,12 @@ public final class MainActivity extends BaseActivity {
         }
         shelf("Deine Podcasts", x -> open(PodcastsActivity.class), v);
         v = new ArrayList<>();
-        for (final Track t : radio) {
+        for (int n = 0; n < radio.size(); n++) {
+            final int at = n;
+            Track t = radio.get(n);
             ImageView i = Art.view(this, false);
             Art.show(i, t, true);
-            v.add(card(i, t.display(), "", 116, x -> Player.get().playList(java.util.Collections.singletonList(t), 0)));
+            v.add(card(i, t.display(), "", 116, x -> Player.get().playList(new ArrayList<>(radio), at)));
         }
         shelf("Deine Sender", x -> open(RadioActivity.class), v);
     }

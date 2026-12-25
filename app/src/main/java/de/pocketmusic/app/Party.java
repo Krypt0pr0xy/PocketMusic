@@ -300,7 +300,7 @@ final class Party implements Player.Listener {
         o.put("at", SystemClock.elapsedRealtime()).put("pos", p.posMs());
         if (t != null && !video) {
             o.put("id", t.id).put("title", t.display()).put("artist", t.artist).put("dur", p.dur() * 1000L).put("live", t.live);
-            if (t.url != null) o.put("url", t.url);
+            if (t.url != null) o.put("url", t.stream != null ? t.stream : t.url);
         }
         if (next != null && next.url == null) o.put("next", next.id);
         JSONArray q = new JSONArray();

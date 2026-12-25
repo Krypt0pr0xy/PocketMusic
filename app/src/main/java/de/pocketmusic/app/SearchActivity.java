@@ -214,8 +214,9 @@ public final class SearchActivity extends BaseActivity {
             for (final Podcasts.Podcast p : Podcasts.search(q))
                 l.add(new Result(p.title, "Podcast", p.cover(), R.drawable.ic_podcast, () -> startActivity(PodcastActivity.intent(this, p))));
         } else if (what == RADIO) {
-            for (final Track t : Radio.search(q)) l.add(new Result(t.name, t.artist, t, R.drawable.ic_radio, () -> {
-                Player.get().playList(java.util.Collections.singletonList(t), 0);
+            final List<Track> found = Radio.search(q);
+            for (final Track t : found) l.add(new Result(t.name, t.artist, t, R.drawable.ic_radio, () -> {
+                Player.get().playList(found, found.indexOf(t));
                 NowPlayingActivity.open(this);
             }));
         } else {
