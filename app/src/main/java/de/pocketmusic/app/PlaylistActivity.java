@@ -1,10 +1,8 @@
 package de.pocketmusic.app;
 
 import android.app.AlertDialog;
-import android.content.Intent;
 import android.os.Bundle;
 import android.widget.ListView;
-import android.widget.TextView;
 
 import de.pocketmusic.app.Library.Track;
 import de.pocketmusic.app.Playlists.Playlist;
@@ -15,7 +13,9 @@ public final class PlaylistActivity extends BaseActivity {
     private Playlist playlist;
     private RowAdapter<Track> adapter;
     private TrackList tracks;
-    private TextView info;
+    private Header head;
+
+    @Override protected int tab() { return LIBRARY; }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -23,20 +23,22 @@ public final class PlaylistActivity extends BaseActivity {
         String name = getIntent().getStringExtra("name");
         playlist = name == null ? null : Playlists.get().find(name);
         if (playlist == null) playlist = Playlists.get().find(Playlists.FAVORITES);
-        screen(playlist.name);
-        action(R.drawable.ic_share, "Teilen", v -> Share.playlist(this, playlist.name, adapter.items));
-        add(Ui.row(this, Ui.button(this, "Abspielen", true, v -> play(0)),
-                Ui.button(this, "Titel hinzufügen", false, v -> pick())));
-        info = add(Ui.text(this, "", 14, Ui.MUTED));
+        screen("");
+        action(R.drawable.ic_more, "Playlist bearbeiten", v -> Dialogs.editPlaylist(this, playlist, () -> {
+            if (Playlists.get().all().contains(playlist)) recreate(playlist.name);
+            else finish();
+        })).setVisibility(Playlists.isFavorites(playlist) ? android.view.View.GONE : android.view.View.VISIBLE);
         ListView list = fill(Ui.list(this));
         adapter = RowAdapter.tracks(this);
-        tracks = new TrackList(this, list, adapter, playlist, this::play);
+        head = new Header(this, list, "list:" + playlist.name, adapter,
+                Ui.iconButton(this, R.drawable.ic_add, "Titel hinzufügen", Ui.TEXT, v -> pick()),
+                Ui.iconButton(this, R.drawable.ic_share, "Teilen", Ui.TEXT, v -> Share.playlist(this, playlist.name, adapter.items)));
+        tracks = new TrackList(this, list, adapter, playlist, TrackList.player(this, adapter));
     }
 
-    private void play(int i) {
-        if (adapter.items.isEmpty()) return;
-        Player.get().playList(adapter.items, i);
-        startActivity(new Intent(this, NowPlayingActivity.class));
+    private void recreate(String name) {
+        getIntent().putExtra("name", name);
+        recreate();
     }
 
     private void pick() {
@@ -64,8 +66,12 @@ public final class PlaylistActivity extends BaseActivity {
     @Override
     public void onLibraryChanged() {
         tracks.set(Playlists.get().tracks(playlist));
-        info.setText(adapter.items.isEmpty() ? "Noch keine Titel in dieser Playlist." : "Lange drücken: auswählen, verschieben, entfernen");
+        head.update("Noch keine Titel. Mit + kommen welche dazu.");
     }
 
-    @Override public void onPlayerChanged() { adapter.notifyDataSetChanged(); }
+    @Override
+    public void onPlayerChanged() {
+        adapter.notifyDataSetChanged();
+        head.update("Noch keine Titel. Mit + kommen welche dazu.");
+    }
 }

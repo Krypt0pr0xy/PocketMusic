@@ -65,6 +65,8 @@ final class Downloader {
         final String url;
         /** Gewünschter Name ohne Endung und Unterordner, leer = wie auf dem Server */
         String title = "", dir = "";
+        /** Podcast-Folge: Name der Sendung und Bild */
+        String show = "", image = "";
         volatile String name, error = "";
         volatile int state = WAIT;
         volatile long got, size = -1;
@@ -111,20 +113,40 @@ final class Downloader {
     /** false, wenn der Text keinen Link enthält */
     boolean add(String text) { return add(text, "", ""); }
 
+    /** Podcast-Folge in den Ordner „Podcasts“ laden */
+    void add(Library.Track t) {
+        Item i = new Item(t.url);
+        i.title = i.name = t.title;
+        i.dir = Podcasts.DIR;
+        i.show = t.artist;
+        i.image = t.image;
+        add(i);
+    }
+
+    /** Laufender oder zuletzt fehlgeschlagener Download dieser Adresse, sonst null */
+    synchronized Item find(String url) {
+        for (Item i : items) if (i.url.equals(url)) return i;
+        return null;
+    }
+
     boolean add(String text, String title, String dir) {
         String url = findLink(text);
         if (url == null) return false;
-        final Item i = new Item(url);
+        Item i = new Item(url);
         i.title = title;
         i.dir = dir;
         if (!title.isEmpty()) i.name = title;
+        add(i);
+        return true;
+    }
+
+    private void add(final Item i) {
         synchronized (this) {
             items.add(0, i);
             for (int k = items.size() - 1; k >= KEEP; k--) if (!items.get(k).active()) items.remove(k);
         }
         worker.execute(() -> run(i));
         changed();
-        return true;
     }
 
     /** Bricht ab oder nimmt den fertigen Eintrag aus der Liste. Die geladene Datei bleibt. */
@@ -172,8 +194,14 @@ final class Downloader {
         changed();
         try {
             Library.Track srf = Srf.match(i.url) ? Srf.find(i.url) : null;
-            if (srf == null) fetch(i, i.url, true);
-            else srf(i, srf);
+            if (srf != null) {
+                i.title = i.name = srf.title;
+                i.dir = Podcasts.DIR;
+                i.show = srf.artist;
+                i.image = srf.image;
+            }
+            fetch(i, srf == null ? i.url : srf.url, srf == null);
+            if (!i.show.isEmpty()) episode(i);
             i.state = DONE;
         } catch (Cancelled e) {
             i.state = ERROR;
@@ -189,16 +217,14 @@ final class Downloader {
         }
     }
 
-    /** Beitrag von SRF mit Titel, Sendung und Bild */
-    private void srf(Item i, Library.Track s) throws IOException {
-        i.title = i.name = s.title;
-        i.dir = Podcasts.DIR;
-        fetch(i, s.url, false);
+    /** Folge mit Titel, Sendung und Bild versehen */
+    private void episode(Item i) throws IOException {
         Library.Track t = Library.get().byRel("Music/" + i.dir + "/" + i.name);
         if (t == null) return;
-        android.graphics.Bitmap b = Covers.fetch(s.image, 700);
+        Podcasts.loaded(ctx, i.url, t.rel);
+        android.graphics.Bitmap b = Covers.load(ctx, t, 100) != null ? null : Covers.fetch(i.image, 700);
         if (b != null) Covers.store(t, b);
-        Library.get().edit(t, s.title, s.artist, s.artist);
+        Library.get().edit(t, i.title, i.show, i.show);
     }
 
     /** Titel zum direkten Anhören aus denselben Links wie beim Laden. Nicht im Hauptthread */

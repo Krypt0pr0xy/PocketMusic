@@ -527,7 +527,7 @@ final class Library {
         }
     }
 
-    private static String hash(String s) {
+    static String hash(String s) {
         try {
             byte[] d = MessageDigest.getInstance("SHA-1").digest(s.getBytes(UTF8));
             StringBuilder b = new StringBuilder();

@@ -8,62 +8,53 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
-import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Startseite, auch als Startbildschirm des Handys nutzbar. */
+import de.pocketmusic.app.Library.Track;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.List;
+import java.util.Map;
+
+/** Startseite, auch als Startbildschirm des Handys nutzbar: Schnellzugriff und Reihen zum Durchblättern. */
 public final class MainActivity extends BaseActivity {
+    private static final int SHELF = 10, TILES = 6;
     private static boolean asked;
-    private Button wifi, party, fromPc;
-    private ImageButton toggle;
-    private LinearLayout tiles;
-    private TextView music, videos, playlists, radio, podcasts, title;
+    private Button wifi, fromPc;
+    private LinearLayout content;
+    private String shown = "";
+
+    @Override protected int tab() { return HOME; }
+    @Override protected boolean top() { return true; }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        screen("PocketMusic");
-        int size = Ui.dp(this, 48), p = Ui.dp(this, 8);
-        bar.addView(Ui.iconButton(this, R.drawable.ic_settings, "Einstellungen", Ui.ON_HEADER, v -> open(SettingsActivity.class)), size, size);
-        music = tile("Musik", R.drawable.ic_note, MusicActivity.class);
-        videos = tile("Videos", R.drawable.ic_video, VideosActivity.class);
-        playlists = tile("Playlists", R.drawable.ic_playlist, PlaylistsActivity.class);
-        radio = tile("Radio", R.drawable.ic_radio, RadioActivity.class);
-        podcasts = tile("Podcasts", R.drawable.ic_podcast, PodcastsActivity.class);
-        tile("Freie Musik", R.drawable.ic_search, SearchActivity.class).setText("Suchen und laden");
-        wifi = Ui.button(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class));
-        wifi.setTextSize(15);
-        wifi.setSingleLine(true);
-        party = Ui.button(this, "Gemeinsam hören", false, v -> open(Guest.get().active() ? GuestActivity.class : PartyActivity.class));
-        party.setTextSize(15);
-        party.setSingleLine(true);
-        add(Ui.row(this, wifi, party));
-        add(Ui.row(this, Ui.button(this, "Link laden", false, v -> open(DownloadActivity.class)),
-                Ui.button(this, "Importieren", false, v -> open(ImportActivity.class))));
-
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        scrollScreen(h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend");
+        action(R.drawable.ic_settings, "Einstellungen", v -> open(SettingsActivity.class));
+        wifi = Ui.chip(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class));
+        wide(Ui.strip(this, 8, link("Podcasts", PodcastsActivity.class), link("Radio", RadioActivity.class), link("Videos", VideosActivity.class),
+                link("Importieren", ImportActivity.class), link("Downloads", DownloadActivity.class), wifi));
         fromPc = add(Ui.button(this, "", true, v -> {
-            if (Sync.takeOver()) open(NowPlayingActivity.class);
+            if (Sync.takeOver()) NowPlayingActivity.open(this);
             else Ui.toast(this, "Dieses Lied ist noch nicht auf dem Handy. Es kommt mit dem nächsten Abgleich.");
         }));
-        fromPc.setTextSize(15);
         fromPc.setSingleLine(true);
         fromPc.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        LinearLayout mini = new LinearLayout(this);
-        mini.setGravity(Gravity.CENTER_VERTICAL);
-        mini.setBackground(Ui.box(this, Ui.SURFACE, Ui.SURFACE_PRESSED));
-        mini.setPadding(p * 2, p, p, p);
-        title = Ui.oneLine(Ui.text(this, "", 16, Ui.TEXT));
-        mini.addView(title, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        toggle = Ui.roundButton(this, R.drawable.ic_play, "Abspielen", true, v -> Player.get().toggle());
-        mini.addView(toggle, size, size);
-        mini.setOnClickListener(v -> open(NowPlayingActivity.class));
-        root.addView(mini, new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        content = Ui.column(this);
+        content.setClipChildren(false);
+        root.addView(content);
         askPermissions();
         if (b == null) voice(getIntent());
     }
+
+    private Button link(String s, final Class<?> c) { return Ui.chip(this, s, false, v -> open(c)); }
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -98,64 +89,175 @@ public final class MainActivity extends BaseActivity {
         Library.get().reload(getApplicationContext());
     }
 
-    private void open(Class<?> c) { startActivity(new Intent(this, c)); }
-
-    @Override protected boolean back() { return false; }
-
-    /** Karte mit Symbol, Name und Anzahl, zwei nebeneinander; gibt das Feld für die Anzahl zurück. */
-    private TextView tile(String name, int icon, final Class<?> c) {
-        LinearLayout card = Ui.column(this);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(Ui.box(this, Ui.SURFACE, Ui.SURFACE_PRESSED));
-        card.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 8), 0);
-        card.setOnClickListener(v -> open(c));
-        ImageView i = new ImageView(this);
-        i.setImageDrawable(Ui.icon(this, icon, Ui.ACCENT));
-        card.addView(i, Ui.dp(this, 28), Ui.dp(this, 28));
-        card.addView(Ui.oneLine(Ui.heading(Ui.text(this, name, 17, Ui.TEXT))));
-        TextView count = Ui.oneLine(Ui.text(this, "", 13, Ui.MUTED));
-        card.addView(count);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.MATCH, 1);
-        if (tiles == null || tiles.getChildCount() == 2) tiles = fill(new LinearLayout(this));
-        else p.leftMargin = Ui.dp(this, 12);
-        tiles.addView(card, p);
-        return count;
-    }
-
     /** Am PC läuft etwas: hier an derselben Stelle weiterhören */
     private void showPc() {
         String s = Sync.offer();
-        fromPc.setVisibility(s == null ? android.view.View.GONE : android.view.View.VISIBLE);
+        fromPc.setVisibility(s == null ? View.GONE : View.VISIBLE);
         if (s != null) fromPc.setText("Vom PC weiterhören: " + s);
     }
 
-    private static void label(TextView t, int n, String one, String many) { t.setText(n + " " + (n == 1 ? one : many)); }
+    private static List<Track> first(List<Track> l) { return l.size() > SHELF ? l.subList(0, SHELF) : l; }
 
+    /** Baut den Inhalt nur neu, wenn sich etwas Sichtbares geändert hat. */
     @Override
     public void onLibraryChanged() {
         showPc();
-        label(radio, Radio.get().stations().size(), "Sender", "Sender");
-        label(podcasts, Podcasts.get().all().size(), "Abo", "Abos");
-        label(music, Library.get().songs().size(), "Titel", "Titel");
-        label(videos, Library.get().count(true), "Video", "Videos");
-        label(playlists, Playlists.get().all().size(), "Playlist", "Playlists");
-        onPlayerChanged();
+        List<Track> recent = first(Lists.tracks("auto:recent")), fresh = first(Lists.tracks("auto:new")), top = first(Lists.tracks("auto:top")),
+                radio = first(Radio.get().stations());
+        List<Podcasts.Podcast> pods = Podcasts.get().all();
+        List<String> tiles = new ArrayList<>();
+        for (Playlists.Playlist p : Playlists.get().all()) if (tiles.size() < TILES - 2) tiles.add("list:" + p.name);
+        tiles.add(1, "songs");
+        tiles.add(2, recent.isEmpty() ? "auto:new" : "auto:top");
+        if (tiles.size() % 2 == 1) tiles.add("auto:recent");
+        List<Map.Entry<String, Integer>> artists = Lists.groups("artist");
+        StringBuilder b = new StringBuilder().append(tiles).append(artists);
+        for (List<Track> l : java.util.Arrays.asList(recent, fresh, top, radio)) {
+            for (Track t : l) b.append(t.id).append(t.display()).append(t.artist).append(t.file == null ? 0 : Edits.cover(t).lastModified()).append('\n');
+            b.append('|');
+        }
+        for (Podcasts.Podcast p : pods) b.append(p.url);
+        if (shown.equals(b.toString())) return;
+        shown = b.toString();
+        content.removeAllViews();
+        if (Library.get().count(false) == 0) empty();
+        else tiles(tiles);
+        shelf("Zuletzt gehört", "auto:recent", recent);
+        shelf("Neu dabei", "auto:new", fresh);
+        Map<String, Track> samples = Lists.samples("artist");
+        List<View> v = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : artists) {
+            final String k = e.getKey();
+            if (k.equals("artist:") || v.size() == SHELF) continue;
+            ImageView i = Art.view(this, true);
+            Lists.show(i, k, samples.get(k), true);
+            v.add(card(i, Lists.title(k), "", 116, x -> openList(k)));
+        }
+        shelf("Interpreten", x -> library(MusicActivity.ARTISTS), v);
+        if (top.size() > 2) shelf("Meistgespielt", "auto:top", top);
+        v = new ArrayList<>();
+        for (final Podcasts.Podcast p : pods) {
+            if (v.size() == SHELF) break;
+            ImageView i = Art.view(this, false);
+            Art.show(i, p.cover(), p.title, R.drawable.ic_podcast, true);
+            v.add(card(i, p.title, "", 132, x -> startActivity(PodcastActivity.intent(this, p))));
+        }
+        shelf("Deine Podcasts", x -> open(PodcastsActivity.class), v);
+        v = new ArrayList<>();
+        for (final Track t : radio) {
+            ImageView i = Art.view(this, false);
+            Art.show(i, t, true);
+            v.add(card(i, t.display(), "", 116, x -> Player.get().playList(java.util.Collections.singletonList(t), 0)));
+        }
+        shelf("Deine Sender", x -> open(RadioActivity.class), v);
     }
 
-    @Override
-    public void onPlayerChanged() {
-        Library.Track t = Player.get().current();
-        title.setText(t == null ? "Nichts ausgewählt" : t.display());
-        Ui.playing(toggle, Player.get().isPlaying());
-        showPc();
+    private void library(int part) {
+        MusicActivity.tab = part;
+        go(LIBRARY);
     }
+
+    private void empty() {
+        LinearLayout l = Ui.column(this);
+        int p = Ui.dp(this, 20);
+        l.setPadding(p, p, p, p);
+        l.setBackground(Ui.round(this, Ui.SURFACE));
+        l.addView(Ui.heading(Ui.text(this, "Hol deine Musik hierher", 20, Ui.TEXT)));
+        TextView t = Ui.text(this, "Übernimm Lieder von diesem Handy, lade Podcasts und freie Musik oder übertrage Dateien vom PC.", 15, Ui.MUTED);
+        t.setPadding(0, p / 4, 0, p * 3 / 4);
+        l.addView(t);
+        l.addView(Ui.button(this, "Musik auf dem Handy finden", true, v -> open(PhoneMusicActivity.class)));
+        View w = Ui.button(this, "Vom PC übertragen", false, v -> open(WifiActivity.class));
+        LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+        m.topMargin = p / 2;
+        l.addView(w, m);
+        content.addView(l);
+    }
+
+    /** Kleine Kacheln zu zweit nebeneinander */
+    private void tiles(List<String> keys) {
+        int s = Ui.dp(this, 56), gap = Ui.dp(this, 8);
+        for (int i = 0; i + 1 < keys.size() && i < TILES; i += 2) {
+            LinearLayout row = Ui.row(this, tile(keys.get(i), s), tile(keys.get(i + 1), s));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.MATCH, s);
+            p.bottomMargin = gap;
+            content.addView(row, p);
+        }
+    }
+
+    private View tile(final String key, int s) {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setBackground(Ui.box(this, Ui.SURFACE, Ui.TEXT));
+        ImageView i = Art.view(this, false);
+        List<Track> t = Lists.tracks(key);
+        Lists.show(i, key, t.isEmpty() ? null : t.get(0), false);
+        l.addView(i, s, s);
+        TextView n = Ui.heading(Ui.text(this, key.equals("auto:top") ? "Am meisten gehört" : Lists.title(key), 13, Ui.TEXT));
+        n.setMaxLines(2);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        n.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 6), 0);
+        l.addView(n, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        l.setOnClickListener(v -> openList(key));
+        return l;
+    }
+
+    private void shelf(String title, final String key, final List<Track> l) {
+        List<View> v = new ArrayList<>();
+        for (int n = 0; n < l.size(); n++) {
+            final int at = n;
+            Track t = l.get(n);
+            ImageView i = Art.view(this, false);
+            Art.show(i, t, true);
+            v.add(card(i, t.display(), t.artist, 132, x -> {
+                Player.get().playList(new ArrayList<>(l), at);
+                NowPlayingActivity.open(this);
+            }));
+        }
+        shelf(title, x -> openList(key), v);
+    }
+
+    /** Überschrift und eine Reihe zum seitlichen Schieben */
+    private void shelf(String title, View.OnClickListener all, List<View> cards) {
+        if (cards.isEmpty()) return;
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.heading(Ui.text(this, title, 20, Ui.TEXT)), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        TextView more = Ui.plain(Ui.text(this, "Alle", 13, Ui.MUTED));
+        more.setGravity(Gravity.CENTER);
+        more.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        head.addView(more, new LinearLayout.LayoutParams(Ui.WRAP, Ui.MATCH));
+        head.setMinimumHeight(Ui.dp(this, 48));
+        head.setOnClickListener(all);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+        p.topMargin = Ui.dp(this, 8);
+        content.addView(head, p);
+        p = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+        p.leftMargin = p.rightMargin = -Ui.dp(this, 16);
+        content.addView(Ui.strip(this, 12, cards.toArray(new View[0])), p);
+    }
+
+    private View card(ImageView i, String title, String sub, int dp, View.OnClickListener l) {
+        LinearLayout c = Ui.column(this);
+        int s = Ui.dp(this, dp);
+        c.addView(i, s, s);
+        TextView t = Ui.oneLine(Ui.plain(Ui.text(this, title, 14, Ui.TEXT)));
+        t.setWidth(s);
+        t.setPadding(0, Ui.dp(this, 8), 0, 0);
+        c.addView(t);
+        TextView u = Ui.oneLine(Ui.plain(Ui.text(this, sub, 12, Ui.MUTED)));
+        u.setWidth(s);
+        c.addView(u);
+        c.setOnClickListener(l);
+        return c;
+    }
+
+    @Override public void onPlayerChanged() { showPc(); }
 
     @Override
     public void onServerChanged() {
         boolean on = WebServer.get().isRunning();
-        Ui.style(wifi, on);
-        String a = on ? WebServer.get().address() : null;
-        wifi.setText(a == null ? "WLAN-Zugriff" : "WLAN läuft");
-        Ui.style(party, Party.get().active() || Guest.get().active());
+        Ui.chip(wifi, on);
+        wifi.setText(on ? "WLAN läuft" : "WLAN-Zugriff");
     }
 }

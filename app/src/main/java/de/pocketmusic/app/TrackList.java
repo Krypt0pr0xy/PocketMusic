@@ -33,22 +33,28 @@ final class TrackList {
         this.adapter = adapter;
         this.playlist = playlist;
         adapter.selected = selected;
+        adapter.more = t -> actions(java.util.Collections.singletonList(t));
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, i, id) -> {
+        final int head = list.getHeaderViewsCount(); // Kopf der Playlist-Seite zählt mit
+        list.setOnItemClickListener((p, v, n, id) -> {
+            int i = n - head;
+            if (i < 0 || i >= adapter.items.size()) return;
             if (selected.isEmpty()) open.at(i);
             else toggle(adapter.items.get(i));
         });
-        list.setOnItemLongClickListener((p, v, i, id) -> {
-            toggle(adapter.items.get(i));
+        list.setOnItemLongClickListener((p, v, n, id) -> {
+            int i = n - head;
+            if (i >= 0 && i < adapter.items.size()) toggle(adapter.items.get(i));
             return true;
         });
     }
 
-    /** Spielt die Liste ab dem angetippten Titel. */
+    /** Spielt die Liste ab dem angetippten Titel. Läuft er schon, geht nur die große Ansicht auf. */
     static Open player(BaseActivity a, RowAdapter<Track> adapter) {
         return i -> {
-            Player.get().playList(adapter.items, i);
-            a.startActivity(new Intent(a, NowPlayingActivity.class));
+            if (!adapter.items.get(i).equals(Player.get().current())) Player.get().playList(adapter.items, i);
+            else if (!Player.get().isPlaying()) Player.get().toggle();
+            NowPlayingActivity.open(a);
         };
     }
 
@@ -102,7 +108,10 @@ final class TrackList {
     private void actions() {
         final List<Track> l = new ArrayList<>();
         for (Track t : adapter.items) if (selected.contains(t)) l.add(t); // in der angezeigten Reihenfolge
-        if (l.isEmpty()) return;
+        if (!l.isEmpty()) actions(l);
+    }
+
+    private void actions(final List<Track> l) {
         final Track one = l.size() == 1 ? l.get(0) : null;
         final List<String> names = new ArrayList<>();
         final List<Runnable> run = new ArrayList<>();

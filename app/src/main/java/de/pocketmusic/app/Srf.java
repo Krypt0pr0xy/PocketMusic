@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
 final class Srf {
     private static final String API = "https://il.srgssr.ch/integrationlayer/2.1/mediaComposition/byUrn/urn:srf:audio:";
     private static final Pattern URN = Pattern.compile("urn(?::|%3A)srf(?::|%3A)audio(?::|%3A)([0-9A-Za-z-]{8,64})", Pattern.CASE_INSENSITIVE);
-    private static final int MAX_TRIES = 8;
+    private static final String BASE = "https://il.srgssr.ch/integrationlayer/2.0/", SHOW = BASE + "episodeComposition/latestByShow/byUrn/";
+    private static final int MAX_TRIES = 8, MAX_SHOWS = 6;
 
     private Srf() {}
 
@@ -30,6 +31,64 @@ final class Srf {
         Uri u = Uri.parse(link);
         String host = String.valueOf(u.getHost()).toLowerCase(Locale.US), path = String.valueOf(u.getPath());
         return host.matches("((www|m)\\.)?srf\\.ch") && !path.startsWith("/feed/") && !path.matches("(?i).*\\.(mp3|m4a|xml)");
+    }
+
+    static boolean isShow(String url) { return url.startsWith(SHOW); }
+
+    /** Radiosendungen zu einem Suchwort, als Podcast zum Öffnen. Nicht im Hauptthread */
+    static java.util.List<Podcasts.Podcast> shows(String text) throws IOException {
+        return shows(Json.text(Downloader.open(BASE + "srf/searchResultShowList?q=" + Uri.encode(text)).getInputStream(), 2 << 20), text);
+    }
+
+    /** Die Suche von SRF findet auch Ähnliches: ein Wort muss in Titel oder Beschreibung vorkommen. */
+    static java.util.List<Podcasts.Podcast> shows(String json, String text) throws IOException {
+        java.util.List<Podcasts.Podcast> out = new java.util.ArrayList<>();
+        try {
+            JSONArray l = new JSONObject(json).optJSONArray("searchResultShowList");
+            int best = 1;
+            for (int i = 0; l != null && i < l.length(); i++) {
+                JSONObject o = l.getJSONObject(i);
+                String title = Library.clean(o.optString("title")), all = (title + " " + o.optString("lead")).toLowerCase(Locale.GERMANY);
+                int hits = 0;
+                for (String w : text.toLowerCase(Locale.GERMANY).trim().split("\\s+")) if (w.length() > 2 && all.contains(w)) hits++;
+                if (hits < best || !o.optString("transmission").equals("RADIO")) continue;
+                if (hits > best) out.clear(); // nur die besten Treffer
+                best = hits;
+                if (out.size() < MAX_SHOWS)
+                    out.add(new Podcasts.Podcast(SHOW + o.getString("urn") + "?pageSize=100", title, o.optString("podcastImageUrl", o.optString("imageUrl"))));
+            }
+        } catch (JSONException e) {
+            throw new IOException(e);
+        }
+        return out;
+    }
+
+    /** Die abspielbaren Folgen einer Sendung, neueste zuerst. Ihre Adresse löst {@link #find} auf. */
+    static Podcasts.Feed show(String json) throws IOException {
+        Podcasts.Feed f = new Podcasts.Feed();
+        try {
+            JSONObject o = new JSONObject(json), s = o.optJSONObject("show");
+            if (s != null) {
+                f.title = Library.clean(s.optString("title"));
+                f.image = s.optString("podcastImageUrl", s.optString("imageUrl"));
+            }
+            JSONArray l = o.optJSONArray("episodeList");
+            for (int i = 0; l != null && i < l.length(); i++) {
+                JSONArray m = l.getJSONObject(i).optJSONArray("mediaList");
+                for (int k = 0; m != null && k < m.length(); k++) {
+                    JSONObject a = m.getJSONObject(k);
+                    if (!a.optString("mediaType").equals("AUDIO") || a.has("blockReason")) continue;
+                    Track t = new Track("https://www.srf.ch/audio/" + a.getString("urn"), Library.clean(a.optString("title")), f.title,
+                            (int) (a.optLong("duration") / 1000), false);
+                    t.image = f.image;
+                    f.episodes.add(t);
+                    break; // danach kommen nur noch Ausschnitte
+                }
+            }
+        } catch (JSONException e) {
+            throw new IOException(e);
+        }
+        return f;
     }
 
     /** null, wenn die Seite kein Audio enthält */

@@ -24,6 +24,9 @@ public final class PartyActivity extends BaseActivity implements Party.Listener 
     private String shown = "";
     private LinearLayout found;
 
+    @Override protected int tab() { return TOGETHER; }
+    @Override protected boolean top() { return true; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);

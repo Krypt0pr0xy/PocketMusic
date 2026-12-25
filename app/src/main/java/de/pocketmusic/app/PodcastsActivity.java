@@ -1,6 +1,5 @@
 package de.pocketmusic.app;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -22,6 +21,8 @@ public final class PodcastsActivity extends BaseActivity {
     private List<Podcast> hits;
     private int request;
 
+    @Override protected int tab() { return SEARCH; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -38,24 +39,23 @@ public final class PodcastsActivity extends BaseActivity {
             field.setText("");
             show();
         })));
-        add(Ui.button(this, "Geladene Folgen", false, v -> startActivity(new Intent(this, GroupActivity.class).putExtra("key", "podcasts"))));
+        add(Ui.button(this, "Geladene Folgen", false, v -> openList("podcasts")));
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
-        adapter = new RowAdapter<Podcast>(this, false) {
+        adapter = new RowAdapter<Podcast>(this, RowAdapter.COVER) {
             @Override
             void bind(Podcast p, Holder h) {
                 Podcast mine = Podcasts.get().find(p.url);
                 h.title.setText(p.title);
-                h.sub.setText(mine == null ? p.url : mine.auto ? "Abonniert, neue Folgen werden geladen" : "Abonniert");
+                Art.show(h.image, p.cover(), p.title, R.drawable.ic_podcast, false);
+                h.sub.setText(mine == null ? "Podcast" : mine.auto ? "Abonniert, neue Folgen werden geladen" : "Abonniert");
             }
         };
         list.setAdapter(adapter);
         list.setOnItemClickListener((x, v, i, id) -> open(adapter.items.get(i)));
     }
 
-    private void open(Podcast p) {
-        startActivity(new Intent(this, PodcastActivity.class).putExtra("url", p.url).putExtra("title", p.title));
-    }
+    private void open(Podcast p) { startActivity(PodcastActivity.intent(this, p)); }
 
     @Override
     protected void onResume() {
@@ -66,7 +66,7 @@ public final class PodcastsActivity extends BaseActivity {
     private void show() {
         adapter.set(hits == null ? Podcasts.get().all() : hits);
         info.setText(hits != null ? hits.isEmpty() ? "Nichts gefunden." : "Suchergebnisse"
-                : adapter.items.isEmpty() ? "Noch nichts abonniert." : "Meine Podcasts");
+                : adapter.items.isEmpty() ? "Noch nichts abonniert. Suche nach einer Sendung, zum Beispiel Maloney." : "Meine Podcasts");
     }
 
     private void search() {

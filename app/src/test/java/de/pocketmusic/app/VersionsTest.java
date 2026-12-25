@@ -31,7 +31,7 @@ public class VersionsTest {
     @Test
     public void startsEverywhere() throws Exception {
         for (Class<? extends Activity> c : java.util.Arrays.asList(MainActivity.class, MusicActivity.class, NowPlayingActivity.class,
-                VideosActivity.class, PlaylistsActivity.class, PlaylistActivity.class, WifiActivity.class, SettingsActivity.class,
+                VideosActivity.class, PlaylistActivity.class, WifiActivity.class, SettingsActivity.class,
                 DownloadActivity.class, SearchActivity.class, QueueActivity.class, GroupActivity.class, EqualizerActivity.class,
                 LyricsActivity.class, PartyActivity.class, PhoneMusicActivity.class, ReceiveActivity.class, GuestActivity.class, PartyAddActivity.class, ImportActivity.class, RadioActivity.class, PodcastsActivity.class)) {
             assertNotNull(Robolectric.buildActivity(c).setup().get());

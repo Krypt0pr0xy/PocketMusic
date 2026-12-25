@@ -5,6 +5,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -12,22 +13,38 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Listenzeile mit Titel, Nebentext und optionalem Bild. */
+/** Listenzeile mit Titel, Nebentext, optionalem Bild und optionaler Taste rechts. */
 abstract class RowAdapter<T> extends BaseAdapter {
+    /** Bild: keines, Vorschaubild eines Videos, Cover, rundes Bild */
+    static final int PLAIN = 0, WIDE = 1, COVER = 2, ROUND = 3;
+
     static final class Holder {
         ImageView image;
         TextView title, sub;
+        /** Taste rechts, siehe {@link #more} */
+        ImageButton more;
         private boolean selected;
+        private int moreIcon;
+
+        /** Anderes Symbol auf der Taste */
+        void icon(int res, String label, int color) {
+            if (moreIcon == res * 31 + color) return;
+            moreIcon = res * 31 + color;
+            more.setImageDrawable(Ui.icon(more.getContext(), res, color));
+            more.setContentDescription(label);
+        }
     }
 
     private final Context c;
-    private final boolean images;
+    private final int image;
     List<T> items = new ArrayList<>();
     java.util.Set<T> selected = java.util.Collections.emptySet();
+    /** Taste rechts in der Zeile, null = keine. Vor dem Anzeigen setzen */
+    Ui.Callback<T> more;
 
-    RowAdapter(Context c, boolean images) {
+    RowAdapter(Context c, int image) {
         this.c = c;
-        this.images = images;
+        this.image = image;
     }
 
     abstract void bind(T item, Holder h);
@@ -42,6 +59,7 @@ abstract class RowAdapter<T> extends BaseAdapter {
     @Override public long getItemId(int i) { return i; }
 
     @Override
+    @SuppressWarnings("unchecked")
     public View getView(int i, View v, ViewGroup parent) {
         if (v == null) {
             Holder h = new Holder();
@@ -49,20 +67,20 @@ abstract class RowAdapter<T> extends BaseAdapter {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(Ui.dp(c, 64));
             int p = Ui.dp(c, 8);
-            row.setBackground(Ui.rowCard(c, false));
-            int side = row.getBackground() == null ? 0 : p * 2;
-            row.setPadding(side, p, side, p);
-            h.image = new ImageView(c);
-            h.image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            h.image.setBackgroundColor(Ui.SURFACE_PRESSED);
-            h.image.setVisibility(images ? View.VISIBLE : View.GONE);
-            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Ui.dp(c, 107), Ui.dp(c, 60));
+            row.setPadding(0, p * 3 / 4, 0, p * 3 / 4);
+            h.image = Art.view(c, image == ROUND);
+            h.image.setVisibility(image == PLAIN ? View.GONE : View.VISIBLE);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Ui.dp(c, image == WIDE ? 107 : 52), Ui.dp(c, image == WIDE ? 60 : 52));
             ip.rightMargin = Ui.dp(c, 12);
             row.addView(h.image, ip);
             LinearLayout col = Ui.column(c);
-            col.addView(h.title = Ui.oneLine(Ui.heading(Ui.text(c, "", 16, Ui.TEXT))));
-            col.addView(h.sub = Ui.oneLine(Ui.text(c, "", 14, Ui.MUTED)));
+            col.addView(h.title = Ui.oneLine(Ui.plain(Ui.text(c, "", 16, Ui.TEXT))));
+            col.addView(h.sub = Ui.oneLine(Ui.plain(Ui.text(c, "", 13, Ui.MUTED))));
+            h.sub.setPadding(0, p / 4, 0, 0);
             row.addView(col, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+            h.more = Ui.iconButton(c, R.drawable.ic_more, "Mehr", Ui.MUTED, x -> more.run((T) x.getTag()));
+            h.more.setFocusable(false); // sonst nimmt die Zeile kein Antippen mehr an
+            row.addView(h.more, Ui.dp(c, 44), Ui.dp(c, 48));
             row.setTag(h);
             v = row;
         }
@@ -70,23 +88,27 @@ abstract class RowAdapter<T> extends BaseAdapter {
         T item = items.get(i);
         if (h.selected != selected.contains(item)) {
             h.selected = !h.selected;
-            int l = v.getPaddingLeft(), t = v.getPaddingTop(), r = v.getPaddingRight(), b = v.getPaddingBottom();
+            int s = h.selected && image == PLAIN ? Ui.dp(c, 12) : 0;
+            v.setPadding(s, v.getPaddingTop(), 0, v.getPaddingBottom());
             v.setBackground(Ui.rowCard(c, h.selected));
-            v.setPadding(l, t, r, b);
         }
+        h.more.setTag(item);
+        h.more.setVisibility(more == null || !selected.isEmpty() ? View.GONE : View.VISIBLE);
         bind(item, h);
         return v;
     }
 
     /** Titelliste, der laufende Titel ist hervorgehoben. */
     static RowAdapter<Library.Track> tracks(Context c) {
-        return new RowAdapter<Library.Track>(c, false) {
-            @Override
-            void bind(Library.Track t, Holder h) {
-                h.title.setText(t.display());
-                h.title.setTextColor(t.equals(Player.get().current()) ? Ui.ACCENT : Ui.TEXT);
-                h.sub.setText((t.artist.length() == 0 ? "Unbekannter Interpret" : t.artist) + (t.dur > 0 ? "  ·  " + Ui.time(t.dur) : ""));
-            }
+        return new RowAdapter<Library.Track>(c, COVER) {
+            @Override void bind(Library.Track t, Holder h) { track(t, h); }
         };
+    }
+
+    static void track(Library.Track t, Holder h) {
+        h.title.setText(t.display());
+        h.title.setTextColor(t.equals(Player.get().current()) ? Ui.ACCENT : Ui.TEXT);
+        h.sub.setText((t.artist.length() == 0 ? "Unbekannter Interpret" : t.artist) + (t.dur > 0 ? "  ·  " + Ui.time(t.dur) : ""));
+        Art.show(h.image, t, false);
     }
 }

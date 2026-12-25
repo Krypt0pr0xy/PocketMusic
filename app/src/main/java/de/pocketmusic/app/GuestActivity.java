@@ -32,6 +32,9 @@ public final class GuestActivity extends BaseActivity implements Guest.Listener 
         }
     };
 
+    @Override protected int tab() { return TOGETHER; }
+    @Override protected boolean top() { return true; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -70,7 +73,7 @@ public final class GuestActivity extends BaseActivity implements Guest.Listener 
         next = add(Ui.section(this, "Als Nächstes"));
         ListView list = fill(Ui.list(this));
         list.setOnItemClickListener((p, v, i, id) -> vote(adapter.items.get(i)));
-        adapter = new RowAdapter<JSONObject>(this, false) {
+        adapter = new RowAdapter<JSONObject>(this, RowAdapter.PLAIN) {
             @Override
             void bind(JSONObject o, Holder h) {
                 h.title.setText(o.optString("title"));

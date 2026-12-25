@@ -26,19 +26,25 @@ public final class VideosActivity extends BaseActivity {
     private TrackList videos;
     private TextView info;
 
+    @Override protected int tab() { return LIBRARY; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         screen("Videos");
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
-        adapter = new RowAdapter<Track>(this, true) {
+        adapter = new RowAdapter<Track>(this, RowAdapter.WIDE) {
             @Override
             void bind(Track t, Holder h) {
                 h.title.setText(t.display());
                 int at = VideoStore.position(t.rel) / 1000;
                 h.sub.setText((t.dur > 0 ? Ui.time(t.dur) : Ui.size(t.size)) + (at > 0 ? "  ·  weiter ab " + Ui.time(at) : ""));
-                h.image.setImageBitmap(thumb(t));
+                Bitmap b = thumb(t);
+                if (b != null) {
+                    h.image.setTag(null);
+                    h.image.setImageBitmap(b);
+                } else Art.show(h.image, null, t.display(), R.drawable.ic_video, false);
             }
         };
         videos = new TrackList(this, list, adapter, null, i -> startActivity(VideoActivity.intent(this, adapter.items.get(i))));

@@ -32,6 +32,8 @@ final class Podcasts {
 
     static final class Podcast {
         final String url, title;
+        /** Adresse des Bilds oder leer */
+        String image = "";
         /** Adresse der neuesten schon bekannten Folge */
         String seen;
         boolean auto;
@@ -40,10 +42,22 @@ final class Podcasts {
             this.url = url;
             this.title = title;
         }
+
+        Podcast(String url, String title, String image) {
+            this(url, title);
+            this.image = image.startsWith("http") ? image : "";
+        }
+
+        /** Für das Bild in Listen */
+        Track cover() {
+            Track t = new Track(url, title, "", 0, false);
+            t.image = image;
+            return t;
+        }
     }
 
     static final class Feed {
-        String title = "";
+        String title = "", image = "";
         final List<Track> episodes = new ArrayList<>();
     }
 
@@ -62,7 +76,7 @@ final class Podcasts {
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i);
             if (o == null || !o.optString("url").startsWith("http")) continue;
-            Podcast p = new Podcast(o.optString("url"), o.optString("title"));
+            Podcast p = new Podcast(o.optString("url"), o.optString("title"), o.optString("image"));
             p.seen = o.optString("seen");
             p.auto = o.optBoolean("auto");
             list.add(p);
@@ -89,22 +103,45 @@ final class Podcasts {
     synchronized void save() {
         JSONArray a = new JSONArray();
         try {
-            for (Podcast p : list) a.put(new JSONObject().put("url", p.url).put("title", p.title).put("seen", p.seen == null ? "" : p.seen).put("auto", p.auto));
+            for (Podcast p : list) a.put(new JSONObject().put("url", p.url).put("title", p.title).put("image", p.image).put("seen", p.seen == null ? "" : p.seen).put("auto", p.auto));
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
         Json.save(file, a);
     }
 
-    /** Verzeichnis von Apple Podcasts. Nicht im Hauptthread */
+    /** Sendungen von SRF, die es in keinem Verzeichnis gibt (z. B. Maloney), und das Verzeichnis von Apple Podcasts. Nicht im Hauptthread */
     static List<Podcast> search(String text) throws IOException {
-        List<Podcast> l = new ArrayList<>();
+        List<Podcast> srf = new ArrayList<>(), l;
         try {
-            JSONArray a = new JSONObject(Json.text(Downloader.open("https://itunes.apple.com/search?media=podcast&limit=40&term="
-                    + Uri.encode(text)).getInputStream(), 4 << 20)).getJSONArray("results");
+            srf = Srf.shows(text);
+        } catch (IOException | RuntimeException e) {
+            Log.w("PocketMusic", "SRF nicht erreichbar", e);
+        }
+        try {
+            l = apple(text);
+        } catch (IOException e) {
+            if (srf.isEmpty()) throw e;
+            l = new ArrayList<>();
+        }
+        for (int i = srf.size() - 1; i >= 0; i--) {
+            boolean known = false; // dann reicht der Feed aus dem Verzeichnis
+            for (Podcast p : l) known |= p.title.equalsIgnoreCase(srf.get(i).title) && p.url.contains("srf.ch");
+            if (!known) l.add(0, srf.get(i));
+        }
+        return l;
+    }
+
+    private static List<Podcast> apple(String text) throws IOException {
+        List<Podcast> l = new ArrayList<>();
+        String land = java.util.Locale.getDefault().getCountry();
+        try {
+            JSONArray a = new JSONObject(Json.text(Downloader.open("https://itunes.apple.com/search?media=podcast&limit=40"
+                    + (land.matches("[A-Z]{2}") ? "&country=" + land : "") + "&term=" + Uri.encode(text)).getInputStream(), 4 << 20)).getJSONArray("results");
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                if (o.optString("feedUrl").startsWith("http")) l.add(new Podcast(o.getString("feedUrl"), o.optString("collectionName")));
+                if (o.optString("feedUrl").startsWith("http")) l.add(new Podcast(o.getString("feedUrl"), o.optString("collectionName"),
+                        o.optString("artworkUrl600", o.optString("artworkUrl100"))));
             }
         } catch (JSONException e) {
             throw new IOException(e);
@@ -114,6 +151,7 @@ final class Podcasts {
 
     /** Nicht im Hauptthread */
     static Feed load(String url) throws IOException {
+        if (Srf.isShow(url)) return Srf.show(Json.text(Downloader.open(url).getInputStream(), 8 << 20));
         InputStream in = new BufferedInputStream(Downloader.open(url).getInputStream(), 32768);
         try {
             return parse(in);
@@ -148,6 +186,10 @@ final class Podcasts {
                     if (depth == 0 && f.title.isEmpty()) f.title = Library.clean(x.nextText());
                     else if (depth > 0 && x.getDepth() == depth + 1) title = Library.clean(x.nextText());
                     break;
+                case "itunes:image":
+                    String img = x.getAttributeValue(null, "href");
+                    if (depth == 0 && f.image.isEmpty() && img != null && img.startsWith("http")) f.image = img;
+                    break;
                 case "enclosure":
                     String u = x.getAttributeValue(null, "url");
                     if (depth > 0 && u != null && u.trim().startsWith("http")) url = u.trim();
@@ -158,6 +200,7 @@ final class Podcasts {
                 default:
             }
         }
+        for (Track t : f.episodes) t.image = f.image;
         return f;
     }
 
@@ -169,7 +212,20 @@ final class Podcasts {
     }
 
     /** Lädt eine Folge als Datei in den Ordner „Podcasts“. */
-    static void download(Track t) { Downloader.get().add(t.url, t.title, DIR); }
+    static void download(Track t) { Downloader.get().add(t); }
+
+    private static String key(String url) { return url.replaceFirst("(?i)(\\.(mp3|m4a|aac|ogg))\\?.*", "$1"); }
+
+    /** Merkt, welche Datei zu einer Folge gehört. */
+    static void loaded(Context c, String url, String rel) {
+        c.getSharedPreferences("episodes", Context.MODE_PRIVATE).edit().putString(key(url), rel).apply();
+    }
+
+    /** Die geladene Datei einer Folge oder null */
+    static Track file(Context c, Track episode) {
+        String rel = c.getSharedPreferences("episodes", Context.MODE_PRIVATE).getString(key(episode.url), null);
+        return rel == null ? null : Library.get().byRel(rel);
+    }
 
     /** Beim Öffnen der App: neue Folgen der Podcasts mit automatischem Laden holen. */
     void autoCheck() {

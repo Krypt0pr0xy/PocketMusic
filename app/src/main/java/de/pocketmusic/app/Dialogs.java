@@ -33,6 +33,27 @@ final class Dialogs {
                 .setNegativeButton("Abbrechen", null).show();
     }
 
+    /** Umbenennen oder löschen; „Favoriten“ bleibt, wie sie ist */
+    static void editPlaylist(final Activity a, final Playlists.Playlist p, final Runnable done) {
+        if (Playlists.isFavorites(p)) {
+            Ui.toast(a, "„Favoriten“ ist fest vorhanden.");
+            return;
+        }
+        new AlertDialog.Builder(a).setTitle(p.name).setItems(new String[]{"Umbenennen", "Löschen"}, (d, i) -> {
+            if (i == 0) {
+                input(a, "Umbenennen", p.name, name -> {
+                    if (!Playlists.get().rename(p, name)) Ui.toast(a, "Der Name ist leer oder schon vergeben.");
+                    done.run();
+                });
+            } else {
+                confirm(a, "Playlist „" + p.name + "“ löschen? Die Musikdateien bleiben erhalten.", "Löschen", () -> {
+                    Playlists.get().delete(p);
+                    done.run();
+                });
+            }
+        }).show();
+    }
+
     static void newPlaylist(Activity a, final Ui.Callback<Playlists.Playlist> ok) {
         input(a, "Neue Playlist", "", name -> {
             Playlists.Playlist p = Playlists.get().create(name);

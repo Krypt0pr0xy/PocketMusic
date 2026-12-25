@@ -58,8 +58,22 @@ public class AppTest {
         assertNull(WebServer.get().start());
     }
 
+    private final java.util.List<org.robolectric.android.controller.ActivityController<?>> open = new java.util.ArrayList<>();
+
+    /** Merkt sich den Bildschirm: offen gebliebene würden in den nächsten Tests weiter mithören. */
+    private <T extends Activity> org.robolectric.android.controller.ActivityController<T> build(Class<T> c, android.content.Intent i) {
+        org.robolectric.android.controller.ActivityController<T> a = Robolectric.buildActivity(c, i);
+        open.add(a);
+        return a;
+    }
+
+    private <T extends Activity> org.robolectric.android.controller.ActivityController<T> build(Class<T> c) { return build(c, null); }
+
     @After
-    public void stopServer() { WebServer.get().stop(); }
+    public void stopServer() {
+        for (org.robolectric.android.controller.ActivityController<?> a : open) if (!a.get().isDestroyed()) a.close();
+        WebServer.get().stop();
+    }
 
     /** Antwort als {Status, Inhalt}; der Hauptthread läuft währenddessen weiter. */
     private String[] raw(final byte[] head, final byte[] body) throws Exception {
@@ -171,7 +185,6 @@ public class AppTest {
         shot(MusicActivity.class);
         shot(NowPlayingActivity.class);
         shot(VideosActivity.class);
-        shot(PlaylistsActivity.class);
         shot(PlaylistActivity.class);
         shot(WifiActivity.class);
         shot(SettingsActivity.class);
@@ -182,8 +195,8 @@ public class AppTest {
                 ImportActivity.class, PhoneMusicActivity.class, RadioActivity.class, PodcastsActivity.class)) shot(c);
         Player.get().pause();
         android.content.Intent e = new android.content.Intent().putExtra("id", Library.get().list(false).get(0).id);
-        save(Robolectric.buildActivity(EditActivity.class, e).setup().get());
-        Activity m = Robolectric.buildActivity(MusicActivity.class).setup().get();
+        save(build(EditActivity.class, e).setup().get());
+        Activity m = build(MusicActivity.class).setup().get();
         android.widget.ListView list = find(m.getWindow().getDecorView());
         for (int k = 0; k < 2; k++) list.getOnItemLongClickListener().onItemLongClick(list, null, k, k);
         suffix = "-Auswahl";
@@ -194,7 +207,7 @@ public class AppTest {
         assertFalse(m.isFinishing()); // beendet nur die Auswahl
         android.content.Intent i = VideoActivity.intent(RuntimeEnvironment.getApplication(), Library.get().list(true).get(0));
         RuntimeEnvironment.setQualifiers("w640dp-h360dp-land-xhdpi");
-        save(Robolectric.buildActivity(VideoActivity.class, i).setup().get());
+        save(build(VideoActivity.class, i).setup().get());
         assertFalse(Player.get().isPlaying());
     }
 
@@ -207,7 +220,7 @@ public class AppTest {
         Playlists.Playlist fav = Playlists.get().find(Playlists.FAVORITES);
         Playlists.get().add(fav, t.rel);
         Player.get().playList(l, 0);
-        Dialogs.delete(Robolectric.buildActivity(MusicActivity.class).setup().get(), java.util.Collections.singletonList(t), () -> { });
+        Dialogs.delete(build(MusicActivity.class).setup().get(), java.util.Collections.singletonList(t), () -> { });
         assertTrue(t.file.exists()); // erst nach der Rückfrage
         org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
         for (int i = 0; i < 200 && !Playlists.get().tracks(fav).isEmpty() | t.file.exists(); i++) {
@@ -535,6 +548,141 @@ public class AppTest {
         suffix = "";
     }
 
+    /** Wie ein Bild auf dem Handy: Hintergrundarbeit abwarten */
+    private static void settle() throws Exception {
+        for (int i = 0; i < 25; i++) {
+            Thread.sleep(15);
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30));
+        }
+    }
+
+    private Activity look(Class<? extends Activity> c, String name, String... extra) throws Exception {
+        android.content.Intent i = new android.content.Intent();
+        for (int n = 0; n < extra.length; n += 2) i.putExtra(extra[n], extra[n + 1]);
+        Activity a = build(c, i).setup().get();
+        settle();
+        suffix = "-" + name;
+        save(a);
+        suffix = "";
+        return a;
+    }
+
+    /** Oberfläche mit Covern: Kopf der Playlist, Kacheln, Miniplayer und Wechsel der Bereiche */
+    @Test
+    public void look() throws Exception {
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(210000, 0));
+        Context c = RuntimeEnvironment.getApplication();
+        String[][] demo = {{"Küstenlicht", "Nordlicht Trio", "Meer"}, {"Ebbe", "Nordlicht Trio", "Meer"}, {"Asphalt", "Mira Sol", "Stadtnacht"},
+                {"Neonregen", "Mira Sol", "Stadtnacht"}, {"Gipfelbuch", "Alpenfunk", "Höhenmeter"}, {"Föhn", "Alpenfunk", "Höhenmeter"}, {"Ohne Cover", "Unbekannte Band", "Skizzen"}};
+        for (int i = 0; i < demo.length; i++) songs("Lied" + i);
+        for (int i = 0; i < demo.length; i++) {
+            Library.Track t = Library.get().byRel("Music/Lied" + i + ".mp3");
+            if (i < 6) {
+                Bitmap b = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888);
+                Canvas x = new Canvas(b);
+                android.graphics.Paint q = new android.graphics.Paint();
+                int[][] k = {{0xFF0B4F6C, 0xFFFBB13C}, {0xFF5B1A60, 0xFFFF5C8A}, {0xFF1E6B3A, 0xFFE9F5DB}};
+                x.drawColor(k[i / 2][0]);
+                q.setColor(k[i / 2][1]);
+                x.drawCircle(250, 200 + i * 20, 130, q);
+                Covers.store(t, b);
+            }
+            Library.get().edit(t, demo[i][0], demo[i][1], demo[i][2]);
+        }
+        Library.get().scan();
+        settle();
+        Playlists.Playlist p = Playlists.get().create("Feierabend");
+        for (Library.Track t : Library.get().songs()) Playlists.get().add(p, t.rel);
+        Playlists.get().add(Playlists.get().find(Playlists.FAVORITES), Library.get().songs().get(2).rel);
+        for (Library.Track t : Library.get().songs()) Stats.played(t.rel);
+        Player.get().playList(Library.get().songs(), 4);
+        String[][] styles = {{"Standard", "2"}, {"Standard", "1"}, {"Magazin", "2"}, {"Kontrast", "1"}, {"Terminal", "2"}, {"Feuilleton", "1"}};
+        for (String[] s : styles) {
+            Theme.setStyle(c, s[0]);
+            Theme.setMode(c, Integer.parseInt(s[1]));
+            String n = s[0] + s[1];
+            look(MainActivity.class, n);
+            look(NowPlayingActivity.class, n);
+            look(PlaylistActivity.class, n, "name", "Feierabend");
+            look(SearchActivity.class, n);
+            for (int t = 0; t < 4; t++) {
+                MusicActivity.tab = t;
+                look(MusicActivity.class, n + t);
+            }
+            MusicActivity.tab = 0;
+        }
+        Theme.setStyle(c, Theme.STYLES[0]);
+        Theme.setMode(c, Theme.DARK);
+        look(PartyActivity.class, "x");
+        look(PodcastsActivity.class, "x");
+        look(QueueActivity.class, "x");
+        look(ImportActivity.class, "x");
+
+        // Kopf der Playlist zählt beim Antippen nicht mit
+        Activity a = look(PlaylistActivity.class, "x", "name", "Feierabend");
+        android.widget.ListView l = find(a.getWindow().getDecorView());
+        assertEquals(1, l.getHeaderViewsCount());
+        l.getOnItemClickListener().onItemClick(l, null, 1, 0);
+        assertEquals(Playlists.get().tracks(p).get(0), Player.get().current());
+        l.getOnItemClickListener().onItemClick(l, null, 0, 0);
+        assertEquals(Playlists.get().tracks(p).get(0), Player.get().current());
+
+        // Suche in der eigenen Musik beim Tippen
+        SearchActivity search = (SearchActivity) look(SearchActivity.class, "x");
+        android.widget.EditText field = (android.widget.EditText) search.root.getChildAt(0);
+        field.setText("mira");
+        assertEquals(2, find(search.getWindow().getDecorView()).getCount());
+        ((BaseActivity) a).go(BaseActivity.LIBRARY);
+        assertTrue(a.isFinishing()); // Unterseite geht zu, der Bereich auf
+        assertEquals(MusicActivity.class.getName(), Shadows.shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        Player.get().pause();
+    }
+
+    @Test
+    public void podcastEpisodes() throws Exception {
+        String shows = "{\"searchResultShowList\":[{\"title\":\"Maloney\",\"lead\":\"Die Fälle des Philip Maloney\",\"transmission\":\"RADIO\",\"urn\":\"urn:srf:show:radio:1\"},"
+                + "{\"title\":\"Maloney\",\"transmission\":\"TV\",\"urn\":\"urn:srf:show:tv:1\"},{\"title\":\"Anderes\",\"transmission\":\"RADIO\",\"urn\":\"urn:srf:show:radio:2\"}]}";
+        java.util.List<Podcasts.Podcast> l = Srf.shows(shows, "Philipp Maloney");
+        assertEquals(1, l.size());
+        assertTrue(Srf.isShow(l.get(0).url));
+        Podcasts.Feed f = Srf.show("{\"show\":{\"title\":\"Maloney\",\"imageUrl\":\"https://x.y/b.jpg\"},\"episodeList\":[{\"mediaList\":[{\"mediaType\":\"AUDIO\",\"urn\":\"urn:srf:audio:12345678-a\",\"title\":\"Eiszeit\",\"duration\":61000}]},"
+                + "{\"mediaList\":[{\"mediaType\":\"AUDIO\",\"urn\":\"urn:srf:audio:12345678-b\",\"title\":\"Später\",\"blockReason\":\"STARTDATE\"}]}]}");
+        assertEquals(1, f.episodes.size());
+        assertEquals(61, f.episodes.get(0).dur);
+        assertTrue(Srf.match(f.episodes.get(0).url));
+        assertEquals("[12345678-a]", Srf.ids(f.episodes.get(0).url).toString());
+        if (System.getenv("LIVE") == null) return;
+        l = Podcasts.search("Philipp Maloney");
+        assertEquals("Maloney", l.get(0).title);
+        java.util.List<Podcasts.Podcast> todo = new java.util.ArrayList<>(Arrays.asList(l.get(0)));
+        for (String u : new String[]{"https://www.srf.ch/feed/podcast/sd/5ba1cc91-64f2-4583-a72c-7d8194d7b163.xml", "https://kickbasepodcast.podigee.io/feed/mp3",
+                "https://anchor.fm/s/ed19c1c8/podcast/rss"}) todo.add(new Podcasts.Podcast(u, "Test"));
+        for (Podcasts.Podcast p : todo) {
+            Library.Track e = Podcasts.load(p.url).episodes.get(0);
+            Podcasts.download(e);
+            Downloader.Item d = Downloader.get().find(e.url);
+            for (int i = 0; i < 9000 && d.active(); i++) {
+                idle();
+                Thread.sleep(20);
+            }
+            assertEquals(p.url + ": " + d.error, Downloader.DONE, d.state);
+            Library.Track t = Podcasts.file(RuntimeEnvironment.getApplication(), e);
+            assertTrue(t.file.length() > 1000000);
+            assertEquals(e.artist, t.artist);
+            assertTrue(Edits.cover(t).exists() || Covers.load(RuntimeEnvironment.getApplication(), t, 100) != null);
+        }
+        android.content.Intent i = PodcastActivity.intent(RuntimeEnvironment.getApplication(), l.get(0));
+        Activity a = build(PodcastActivity.class, i).setup().get();
+        for (int n = 0; n < 200; n++) {
+            idle();
+            Thread.sleep(20);
+        }
+        save(a);
+        MusicActivity.tab = MusicActivity.EPISODES;
+        look(MusicActivity.class, "Folgen");
+        MusicActivity.tab = 0;
+    }
+
     private String[] party(String method, String path, byte[] body) throws Exception {
         return call(method, "/p/" + Party.get().code() + "/" + path, null, body);
     }
@@ -691,7 +839,7 @@ public class AppTest {
             // gut
         }
         android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, Share.uri(got.get(0)));
-        save(Robolectric.buildActivity(ReceiveActivity.class, i).setup().get());
+        save(build(ReceiveActivity.class, i).setup().get());
     }
 
     @Test
@@ -731,7 +879,7 @@ public class AppTest {
         r.setCursor(all, phoneSongs());
         r.registerInputStream(android.content.ContentUris.withAppendedId(all, 1), new java.io.ByteArrayInputStream(new byte[4000]));
         r.registerInputStream(android.content.ContentUris.withAppendedId(all, 2), new java.io.ByteArrayInputStream(new byte[5000]));
-        PhoneMusicActivity a = Robolectric.buildActivity(PhoneMusicActivity.class).setup().get();
+        PhoneMusicActivity a = build(PhoneMusicActivity.class).setup().get();
         android.widget.ListView list = find(a.getWindow().getDecorView());
         until(() -> list.getAdapter().getCount() == 2); // ohne den Hinweiston
         suffix = "-Liste";
@@ -810,11 +958,12 @@ public class AppTest {
             asked.add(line.substring(0, line.lastIndexOf(' ')));
             String path = line.split(" ")[1].substring(9).split("\\?")[0];
             long now = android.os.SystemClock.elapsedRealtime() + 5000000;
+            boolean end = over.get(); // einmal lesen, sonst passen Status und Inhalt nicht zusammen
             byte[] a = path.startsWith("/file") ? new byte[3000] : path.equals("/time") ? ("{\"t\":" + now + "}").getBytes()
-                    : over.get() ? "{\"error\":\"Ende\"}".getBytes()
+                    : end ? "{\"error\":\"Ende\"}".getBytes()
                     : ("{\"rev\":1,\"guests\":2,\"host\":\"Mila\",\"playing\":" + playing + ",\"speed\":1,\"at\":" + now + ",\"pos\":60000,\"id\":\"aa\",\"title\":\"Abendlicht\","
                     + "\"artist\":\"Nordwind\",\"dur\":200000,\"live\":false,\"next\":\"bb\",\"queue\":[{\"id\":\"bb\",\"title\":\"Bergwind\",\"artist\":\"Tal\",\"by\":\"Kim\"},{\"id\":\"cc\",\"title\":\"Morgenrot\",\"artist\":\"Tal\",\"by\":\"\"}]}").getBytes();
-            x.getOutputStream().write(("HTTP/1.1 " + (over.get() && path.equals("/state") ? 410 : 200) + " x\r\nConnection: close\r\nContent-Length: " + a.length + "\r\n\r\n").getBytes());
+            x.getOutputStream().write(("HTTP/1.1 " + (end && path.equals("/state") ? 410 : 200) + " x\r\nConnection: close\r\nContent-Length: " + a.length + "\r\n\r\n").getBytes());
             x.getOutputStream().write(a);
           }
         });
@@ -854,7 +1003,7 @@ public class AppTest {
 
     private String suffix = "";
 
-    private void shot(Class<? extends Activity> c) throws Exception { save(Robolectric.buildActivity(c).setup().get()); }
+    private void shot(Class<? extends Activity> c) throws Exception { save(build(c).setup().get()); }
 
     private void save(Activity a) throws Exception {
         View v = a.getWindow().getDecorView();

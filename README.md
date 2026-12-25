@@ -14,7 +14,7 @@ Macht aus einem Samsung Galaxy S3 (GT-I9300, LineageOS mit Android 7.1.2) einen 
 1. APK installieren („Unbekannte Quellen“ erlauben) und öffnen.
 2. „WLAN-Zugriff“ einschalten, die angezeigte Adresse am PC im Browser öffnen und die PIN eingeben.
 3. Musik und Videos hochladen, abspielen und steuern.
-4. Unter „Freie Musik“ im Internet Archive suchen und direkt laden oder unter „Link laden“ einen Link einfügen, auch zu einem Audiobeitrag auf srf.ch (z. B. Maloney). Geht auch über „Teilen“ im Browser.
+4. Unter „Suche“ Podcasts (z. B. Maloney), Radio und freie Musik finden; der Pfeil neben einer Podcast-Folge lädt sie. Oder unter „Downloads“ einen Link einfügen, auch zu einem Audiobeitrag auf srf.ch (z. B. Maloney). Geht auch über „Teilen“ im Browser.
 
 **Gemeinsam hören, ohne Internet:** Alle gehen ins selbe WLAN oder in den Hotspot eines Handys. Einer tippt auf „Gemeinsam hören“ und „Runde starten“, die anderen suchen die Runde in der App oder scannen den QR-Code (geht auch ohne App im Browser). Gäste können Lieder dazugeben, auch vom eigenen Handy.
 

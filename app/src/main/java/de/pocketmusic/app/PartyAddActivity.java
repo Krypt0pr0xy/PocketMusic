@@ -46,10 +46,11 @@ public final class PartyAddActivity extends BaseActivity {
         });
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
-        adapter = new RowAdapter<Track>(this, false) {
+        adapter = new RowAdapter<Track>(this, RowAdapter.COVER) {
             @Override
             void bind(Track t, Holder h) {
                 h.title.setText(t.display());
+                Art.show(h.image, t, false);
                 h.title.setTextColor(sent.contains(t) ? Ui.ACCENT : Ui.TEXT);
                 h.sub.setText(sending.contains(t) ? "Wird gesendet …" : sent.contains(t) ? "Hinzugefügt" : t.artist);
             }

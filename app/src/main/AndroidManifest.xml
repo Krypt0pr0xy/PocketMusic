@@ -58,7 +58,6 @@
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:screenOrientation="sensorLandscape" />
-        <activity android:name=".PlaylistsActivity" android:screenOrientation="portrait" />
         <activity android:name=".PlaylistActivity" android:screenOrientation="portrait" />
         <activity
             android:name=".DownloadActivity"

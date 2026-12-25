@@ -29,7 +29,7 @@ public final class DownloadActivity extends BaseActivity implements Downloader.L
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        screen("Link laden");
+        screen("Downloads");
         link = add(Ui.edit(this, "https://…"));
         link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         add(Ui.row(this, Ui.button(this, "Einfügen", false, v -> paste()),
@@ -38,7 +38,7 @@ public final class DownloadActivity extends BaseActivity implements Downloader.L
         add(Ui.text(this, "Link zu einer Datei, zu einer Seite mit eingebetteter Datei, zu einem Podcast-Feed (neueste Folge) oder zu einem Audiobeitrag von srf.ch. "
                 + "YouTube, Spotify und Ähnliches gehen nicht.", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
-        adapter = new RowAdapter<Item>(this, false) {
+        adapter = new RowAdapter<Item>(this, RowAdapter.PLAIN) {
             @Override
             void bind(Item i, Holder h) {
                 h.title.setText(i.name);
@@ -103,7 +103,7 @@ public final class DownloadActivity extends BaseActivity implements Downloader.L
                     return;
                 }
                 Player.get().playList(java.util.Collections.singletonList(found), 0);
-                startActivity(new Intent(this, NowPlayingActivity.class));
+                NowPlayingActivity.open(this);
             });
         }, "listen").start();
     }

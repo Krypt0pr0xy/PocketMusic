@@ -20,7 +20,7 @@ public final class QueueActivity extends BaseActivity {
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         list = fill(Ui.list(this));
         final RowAdapter<Track> plain = RowAdapter.tracks(this);
-        adapter = new RowAdapter<Track>(this, false) {
+        adapter = new RowAdapter<Track>(this, RowAdapter.COVER) {
             @Override
             void bind(Track t, Holder h) {
                 plain.bind(t, h);
@@ -28,6 +28,7 @@ public final class QueueActivity extends BaseActivity {
                 if (v > 0) h.sub.setText((v == 1 ? "1 Stimme" : v + " Stimmen") + "  ·  " + h.sub.getText());
             }
         };
+        adapter.more = this::menu;
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> Player.get().jump(i));
         list.setOnItemLongClickListener((p, v, i, id) -> {
@@ -53,6 +54,6 @@ public final class QueueActivity extends BaseActivity {
     @Override
     public void onPlayerChanged() {
         adapter.set(Player.get().queue());
-        info.setText(adapter.items.isEmpty() ? "Die Warteschlange ist leer." : "Antippen spielt, lange drücken verschiebt oder entfernt.");
+        info.setText(adapter.items.isEmpty() ? "Die Warteschlange ist leer." : "Antippen spielt, ⋮ verschiebt oder entfernt.");
     }
 }

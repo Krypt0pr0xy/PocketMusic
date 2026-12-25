@@ -71,7 +71,7 @@ public final class PhoneMusicActivity extends BaseActivity {
         add(Ui.row(this, chips));
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
-        adapter = new RowAdapter<Song>(this, false) {
+        adapter = new RowAdapter<Song>(this, RowAdapter.PLAIN) {
             @Override
             void bind(Song s, Holder h) {
                 h.title.setText((selected.contains(s) ? "✓ " : "") + s.title);

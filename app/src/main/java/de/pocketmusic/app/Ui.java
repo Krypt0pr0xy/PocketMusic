@@ -7,8 +7,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
-import android.graphics.drawable.StateListDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -19,6 +18,7 @@ import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -37,9 +37,10 @@ final class Ui {
     /** Farben des Themes der sichtbaren Oberfläche, gesetzt von {@link #use} */
     static int BG, SURFACE, SURFACE_PRESSED, LINE, ACCENT, TEXT, MUTED, HEADER, ON_HEADER;
     private static int fill, onFill, btn, onBtn;
-    private static boolean frame, plain, stripe;
+    static boolean DARK;
+    private static boolean frame, lines;
     private static int radius;
-    private static Typeface head = Typeface.DEFAULT_BOLD;
+    private static Typeface head = Typeface.DEFAULT_BOLD, body = Typeface.DEFAULT;
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -60,18 +61,40 @@ final class Ui {
         btn = t.btn;
         onBtn = t.onBtn;
         frame = t.name.equals("Terminal");   // Karten mit Rahmen
-        plain = t.name.equals("Feuilleton"); // Listen ohne Karten, nur mit Linien
-        stripe = t.name.equals("Kontrast");  // Listenkarten mit farbigem Streifen
+        lines = frame || t.name.equals("Feuilleton"); // Linien zwischen den Listenzeilen
+        DARK = t.dark;
         TEXT = t.text;
         MUTED = t.dim;
         radius = t.radius;
         head = Typeface.create(t.font, Typeface.BOLD);
+        body = Typeface.create(t.font, Typeface.NORMAL);
     }
 
     /** a mit 20 % b */
-    private static int mix(int a, int b) {
-        return Color.rgb((Color.red(a) * 4 + Color.red(b)) / 5, (Color.green(a) * 4 + Color.green(b)) / 5,
-                (Color.blue(a) * 4 + Color.blue(b)) / 5);
+    static int mix(int a, int b) { return mix(a, b, 0.2f); }
+
+    static int mix(int a, int b, float part) {
+        return Color.rgb(Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * part), Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * part),
+                Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * part));
+    }
+
+    static boolean light(int c) { return Color.red(c) * 0.3 + Color.green(c) * 0.59 + Color.blue(c) * 0.11 > 150; }
+
+    /** Welle beim Antippen, ohne eigene Fläche */
+    static Drawable borderless(Context c) {
+        TypedValue v = new TypedValue();
+        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, v, true);
+        return c.getDrawable(v.resourceId);
+    }
+
+    static int radius(Context c) { return dp(c, radius); }
+
+    /** Knöpfe sind in den runden Stilen ganz rund, in den eckigen eckig. */
+    private static int pill(Context c) { return dp(c, radius >= 12 ? 40 : radius); }
+
+    static TextView plain(TextView t) {
+        t.setTypeface(body);
+        return t;
     }
 
     /** Überschrift in der Schrift des Themes */
@@ -100,13 +123,15 @@ final class Ui {
         return g;
     }
 
-    static Drawable box(Context c, int color, int pressed) {
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_pressed}, round(c, pressed));
-        s.addState(new int[]{android.R.attr.state_focused}, round(c, pressed));
-        s.addState(new int[]{}, round(c, color));
-        return s;
+    /** Fläche, die beim Antippen eine Welle zeigt */
+    static Drawable box(Context c, int color, int front) { return ripple(round(c, color), front); }
+
+    static Drawable ripple(GradientDrawable g, int front) {
+        return new RippleDrawable(ColorStateList.valueOf(front & 0xFFFFFF | 0x33000000), g, null);
     }
+
+    /** Verlauf von oben in den Hintergrund */
+    static Drawable fade(int top) { return new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, mix(BG, top, 0.25f), BG}); }
 
     static TextView text(Context c, CharSequence s, float sp, int color) {
         TextView t = new TextView(c);
@@ -132,11 +157,13 @@ final class Ui {
         b.setText(s);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTypeface(head);
         style(b, accent);
-        b.setMinimumHeight(dp(c, 56));
+        b.setMinimumHeight(dp(c, 48));
+        b.setMinHeight(dp(c, 48));
         int p = dp(c, 8);
-        b.setPadding(p, p, p, p);
+        b.setPadding(p * 2, p, p * 2, p);
         b.setOnClickListener(l);
         return b;
     }
@@ -146,27 +173,35 @@ final class Ui {
         if (b.getTag() != null && b.getTag().equals(accent)) return;
         b.setTag(accent);
         int back = accent ? fill : btn, front = accent ? onFill : onBtn;
-        b.setBackground(box(c, back, mix(back, front)));
+        GradientDrawable g = round(c, back);
+        g.setCornerRadius(pill(c));
+        b.setBackground(ripple(g, front));
         b.setTextColor(front);
     }
 
-    /** Auswahlknopf: gewählt mit einem Hauch Akzent, sonst nur ein Rahmen */
+    /** Auswahlknopf: gewählt in der Akzentfarbe, sonst unauffällig */
     static void chip(Button b, boolean on) {
         Context c = b.getContext();
         String tag = on ? "chip an" : "chip aus";
         if (tag.equals(b.getTag())) return;
         b.setTag(tag);
-        GradientDrawable g = round(c, on ? mix(BG, ACCENT) : BG);
-        g.setStroke(dp(c, 1), on ? ACCENT : LINE);
-        b.setBackground(g);
-        b.setTextColor(on ? TEXT : MUTED);
+        int p = b.getPaddingLeft(), v = dp(c, 4);
+        GradientDrawable g = round(c, on ? ACCENT : SURFACE_PRESSED);
+        g.setCornerRadius(pill(c));
+        if (frame) g.setStroke(dp(c, 1), on ? ACCENT : LINE);
+        // oben und unten Luft: 48 dp zum Treffen, 40 dp zu sehen
+        b.setBackground(new android.graphics.drawable.InsetDrawable(ripple(g, on ? BG : TEXT), 0, v, 0, v));
+        b.setPadding(p, 0, p, 0);
+        b.setTextColor(on ? BG : TEXT);
         b.setSelected(on);
     }
 
     static Button chip(Context c, String s, boolean on, View.OnClickListener l) {
         Button b = button(c, s, false, l);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setMinimumHeight(dp(c, 48));
+        b.setTypeface(body);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
         b.setSingleLine(true);
         chip(b, on);
         return b;
@@ -183,9 +218,7 @@ final class Ui {
         ImageButton b = new ImageButton(c);
         b.setImageDrawable(icon(c, res, color));
         b.setContentDescription(label);
-        TypedValue v = new TypedValue();
-        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, v, true);
-        b.setBackgroundResource(v.resourceId);
+        b.setBackground(borderless(c));
         b.setOnClickListener(l);
         return b;
     }
@@ -194,17 +227,15 @@ final class Ui {
     static ImageButton roundButton(Context c, int res, String label, boolean accent, View.OnClickListener l) {
         int back = accent ? fill : btn, front = accent ? onFill : onBtn;
         ImageButton b = iconButton(c, res, label, front, l);
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_pressed}, oval(mix(back, front)));
-        s.addState(new int[]{android.R.attr.state_focused}, oval(mix(back, front)));
-        s.addState(new int[]{}, oval(back));
-        b.setBackground(s);
+        b.setBackground(ripple(oval(back), front));
         return b;
     }
 
     /** Abspielen oder Pause */
-    static void playing(ImageButton b, boolean on) {
-        b.setImageDrawable(icon(b.getContext(), on ? R.drawable.ic_pause : R.drawable.ic_play, onFill));
+    static void playing(ImageButton b, boolean on) { playing(b, on, onFill); }
+
+    static void playing(ImageButton b, boolean on, int color) {
+        b.setImageDrawable(icon(b.getContext(), on ? R.drawable.ic_pause : R.drawable.ic_play, color));
         b.setContentDescription(on ? "Pause" : "Abspielen");
     }
 
@@ -215,19 +246,8 @@ final class Ui {
         return g;
     }
 
-    /** Hintergrund einer Listenzeile, null = keine Karte */
-    static Drawable rowCard(Context c, boolean selected) {
-        if (selected) {
-            GradientDrawable g = round(c, mix(BG, ACCENT));
-            g.setStroke(dp(c, 1), ACCENT);
-            return g;
-        }
-        if (plain) return null;
-        if (!stripe) return round(c, SURFACE);
-        LayerDrawable d = new LayerDrawable(new Drawable[]{round(c, ACCENT), round(c, SURFACE)});
-        d.setLayerInset(1, dp(c, 4), 0, 0, 0);
-        return d;
-    }
+    /** Hintergrund einer Listenzeile, null = keiner */
+    static Drawable rowCard(Context c, boolean selected) { return selected ? round(c, mix(BG, ACCENT, 0.25f)) : null; }
 
     static Switch toggle(Context c, String s, boolean on, Callback<Boolean> changed) {
         Switch w = new Switch(c);
@@ -244,9 +264,13 @@ final class Ui {
         ((InputMethodManager) v.getContext().getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0);
     }
 
+    static void showKeyboard(View v) {
+        ((InputMethodManager) v.getContext().getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(v, 0);
+    }
+
     /** Überschrift eines Abschnitts */
     static TextView section(Context c, String s) {
-        TextView t = heading(text(c, s, 15, ACCENT));
+        TextView t = heading(text(c, s, 18, TEXT));
         t.setPadding(0, dp(c, 8), 0, 0);
         return t;
     }
@@ -262,6 +286,22 @@ final class Ui {
         int p = dp(c, 12);
         e.setPadding(p, p, p, p);
         return e;
+    }
+
+    /** Zeile zum seitlichen Schieben, geht bis an den Bildschirmrand */
+    static HorizontalScrollView strip(Context c, int gap, View... children) {
+        LinearLayout l = new LinearLayout(c);
+        l.setPadding(dp(c, 16), 0, dp(c, 16), 0);
+        for (int i = 0; i < children.length; i++) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(WRAP, WRAP);
+            if (i > 0) p.leftMargin = dp(c, gap);
+            l.addView(children[i], p);
+        }
+        HorizontalScrollView s = new HorizontalScrollView(c);
+        s.setHorizontalScrollBarEnabled(false);
+        s.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        s.addView(l);
+        return s;
     }
 
     static LinearLayout column(Context c) {
@@ -284,11 +324,13 @@ final class Ui {
 
     static ListView list(Context c) {
         ListView l = new ListView(c);
-        l.setDivider(new ColorDrawable(plain ? LINE : Color.TRANSPARENT));
-        l.setDividerHeight(plain ? 1 : dp(c, 8));
+        l.setDivider(new ColorDrawable(lines ? LINE : Color.TRANSPARENT));
+        l.setDividerHeight(lines ? 1 : 0);
+        l.setHeaderDividersEnabled(false);
         l.setDrawSelectorOnTop(true);
         l.setCacheColorHint(0);
         l.setFastScrollEnabled(true);
+        l.setVerticalScrollBarEnabled(false);
         return l;
     }
 

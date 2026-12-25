@@ -38,6 +38,25 @@ final class Lists {
         }
     }
 
+    /** Zu jedem Interpreten, Album oder Ordner ein Titel für das Cover */
+    static Map<String, Track> samples(String type) {
+        Map<String, Track> m = new java.util.HashMap<>();
+        for (Track t : Library.get().list(false)) {
+            String k = type + ":" + value(type, t);
+            if (!m.containsKey(k)) m.put(k, t);
+        }
+        return m;
+    }
+
+    /** Bild zu einer Liste; first ist ihr erster Titel oder null */
+    static void show(android.widget.ImageView v, String key, Track first, boolean big) {
+        int icon = key.startsWith("artist:") ? R.drawable.ic_person : key.startsWith("folder:") ? R.drawable.ic_folder
+                : key.equals("list:" + Playlists.FAVORITES) ? R.drawable.ic_favorite : key.equals("podcasts") ? R.drawable.ic_podcast
+                : key.startsWith("list:") || key.startsWith("auto:") ? R.drawable.ic_playlist : R.drawable.ic_note;
+        boolean fixed = key.equals("list:" + Playlists.FAVORITES) || key.startsWith("auto:") || key.equals("songs"); // eigenes Zeichen statt Cover
+        Art.show(v, fixed ? null : first, key.startsWith("album:") ? title(key) : key, icon, big);
+    }
+
     private static String folder(Track t) {
         int a = t.rel.indexOf('/'), b = t.rel.lastIndexOf('/');
         return b > a ? t.rel.substring(a + 1, b) : "";

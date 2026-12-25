@@ -22,6 +22,8 @@ public final class RadioActivity extends BaseActivity {
     private List<Track> hits;
     private int request;
 
+    @Override protected int tab() { return SEARCH; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -40,14 +42,16 @@ public final class RadioActivity extends BaseActivity {
         })));
         info = add(Ui.text(this, "", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
-        adapter = new RowAdapter<Track>(this, false) {
+        adapter = new RowAdapter<Track>(this, RowAdapter.COVER) {
             @Override
             void bind(Track t, Holder h) {
                 h.title.setText(t.name);
+                Art.show(h.image, t, false);
                 h.title.setTextColor(t.equals(Player.get().current()) ? Ui.ACCENT : Ui.TEXT);
                 h.sub.setText((hits != null && Radio.get().find(t.url) != null ? "Gemerkt  ·  " : "") + t.artist);
             }
         };
+        adapter.more = this::menu;
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> {
             Track t = adapter.items.get(i);
@@ -55,15 +59,18 @@ public final class RadioActivity extends BaseActivity {
             else Player.get().playList(adapter.items, i);
         });
         list.setOnItemLongClickListener((p, v, i, id) -> {
-            final Track t = adapter.items.get(i);
-            boolean known = Radio.get().find(t.url) != null;
-            new AlertDialog.Builder(this).setTitle(t.name).setItems(new String[]{known ? "Nicht mehr merken" : "Sender merken"}, (d, n) -> {
-                if (known) Radio.get().remove(t);
-                else Radio.get().add(t);
-                onPlayerChanged();
-            }).show();
+            menu(adapter.items.get(i));
             return true;
         });
+    }
+
+    private void menu(final Track t) {
+        final boolean known = Radio.get().find(t.url) != null;
+        new AlertDialog.Builder(this).setTitle(t.name).setItems(new String[]{known ? "Nicht mehr merken" : "Sender merken"}, (d, n) -> {
+            if (known) Radio.get().remove(t);
+            else Radio.get().add(t);
+            onPlayerChanged();
+        }).show();
     }
 
     @Override
@@ -71,7 +78,7 @@ public final class RadioActivity extends BaseActivity {
         adapter.set(hits == null ? Radio.get().stations() : hits);
         Track t = Player.get().current();
         String now = t != null && t.live && Player.get().isPlaying() ? "Läuft: " + t.name + ". Antippen hält an.\n" : "";
-        info.setText(now + (hits != null ? hits.isEmpty() ? "Nichts gefunden." : "Antippen spielt, lange drücken merkt den Sender."
+        info.setText(now + (hits != null ? hits.isEmpty() ? "Nichts gefunden." : "Antippen spielt, über ⋮ merkst du den Sender."
                 : adapter.items.isEmpty() ? "Noch keine Sender gemerkt. Suche nach einem Namen, zum Beispiel SRF 3." : "Meine Sender"));
     }
 

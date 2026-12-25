@@ -17,6 +17,8 @@ public final class SearchItemActivity extends BaseActivity {
     private RowAdapter<Entry> adapter;
     private final Set<String> loaded = new HashSet<>();
 
+    @Override protected int tab() { return SEARCH; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -26,7 +28,7 @@ public final class SearchItemActivity extends BaseActivity {
         all.setVisibility(View.GONE);
         final TextView info = add(Ui.text(this, "Lädt die Liste …", 14, Ui.MUTED));
         ListView list = fill(Ui.list(this));
-        adapter = new RowAdapter<Entry>(this, false) {
+        adapter = new RowAdapter<Entry>(this, RowAdapter.PLAIN) {
             @Override
             void bind(Entry e, Holder h) {
                 h.title.setText(e.title);
