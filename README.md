@@ -21,7 +21,7 @@
 | **Debian** 12+, Ubuntu 22.04+, Mint | [PocketMusic.deb](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.deb) | `sudo apt install ./PocketMusic.deb` |
 | **Arch**, Manjaro | [PocketMusic.pkg.tar.zst](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.pkg.tar.zst) | `sudo pacman -U PocketMusic.pkg.tar.zst` |
 
-Neue Versionen zeigt die App selbst an. Die Windows-Version ist neu und noch nicht auf vielen PCs erprobt.
+Neue Versionen zeigt die App selbst an. Die Windows-Version ist neu und noch nicht auf einem echten PC getestet.
 
 ## Was es kann
 
