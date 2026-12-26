@@ -20,6 +20,8 @@ def clean(raw):
     n = re.split(r"[/\\]", raw or "")[-1]
     n = re.sub(r'[\x00-\x1f\x7f:*?"<>|]', "", n).strip()
     n = re.sub(r"^[.\s]+", "", n)
+    if re.match(r"(con|prn|aux|nul|com\d|lpt\d)\s*(\.|$)", n, re.I):  # unter Windows für Geräte vergeben
+        n = "_" + n
     base, ext = os.path.splitext(n)
     if len(ext) > 10:
         return ""
@@ -55,7 +57,7 @@ class Library:
                     except (OSError, UnicodeError):
                         continue
                     found[path] = {"id": hashlib.sha1(path.encode()).hexdigest()[:16], "name": name,
-                                   "dir": "" if rel == "." else rel, "type": k, "size": size, "path": path}
+                                   "dir": "" if rel == "." else rel.replace(os.sep, "/"), "type": k, "size": size, "path": path}
         return sorted(found.values(), key=lambda f: (f["type"], f["name"].casefold(), f["path"]))
 
     def free(self):
@@ -66,7 +68,7 @@ class Library:
 
     def store(self, name, read, size, sub=""):
         """Schreibt nach <name>.part und benennt erst nach vollständigem Empfang um. size -1 = bis zum Ende."""
-        folder = os.path.join(self.dirs[kind(name)], sub) if sub else self.dirs[kind(name)]
+        folder = os.path.normpath(os.path.join(self.dirs[kind(name)], sub)) if sub else self.dirs[kind(name)]
         os.makedirs(folder, exist_ok=True)
         base, ext = os.path.splitext(name)
         with self.lock:

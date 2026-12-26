@@ -1,6 +1,8 @@
 """Wiedergabe über mpv (JSON-IPC). mpv verwaltet die Warteschlange, damit auch Medientasten sie steuern."""
+import io
 import json
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -11,6 +13,67 @@ import time
 
 class PlayerError(Exception):
     pass
+
+
+WINDOWS = os.name == "nt"
+
+
+def mpv():
+    """Unter Windows bringt die App mpv mit, sonst ist es ein eigenes Paket."""
+    own = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "mpv", "mpv.exe"))
+    return own if WINDOWS and os.path.exists(own) else shutil.which("mpv")
+
+
+class Pipe:
+    """Named Pipe unter Windows mit denselben Aufrufen wie ein Socket. Es wird immer erst geschrieben, dann gelesen."""
+
+    def __init__(self, path):
+        self.raw = open(path, "r+b", buffering=0)  # noqa: SIM115
+
+    def sendall(self, data):
+        view = memoryview(data)
+        while view:
+            view = view[self.raw.write(view):]
+
+    def makefile(self, _mode):
+        return io.BufferedReader(self.raw)
+
+    def close(self):
+        self.raw.close()
+
+
+def connect(path):
+    if WINDOWS:
+        return Pipe(path)
+    s = socket.socket(socket.AF_UNIX)
+    try:
+        s.connect(path)
+        s.settimeout(5)
+        return s
+    except OSError:
+        s.close()
+        raise
+
+
+def tie(proc):
+    """Windows beendet mpv mit der App, auch wenn sie abstürzt."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Limits(ctypes.Structure):
+        _fields_ = [("times", ctypes.c_int64 * 2), ("flags", w.DWORD), ("sizes", ctypes.c_size_t * 2), ("active", w.DWORD),
+                    ("affinity", ctypes.c_size_t), ("priority", w.DWORD), ("scheduling", w.DWORD),
+                    ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+    k = ctypes.WinDLL("kernel32")
+    k.CreateJobObjectW.restype = w.HANDLE
+    k.CreateJobObjectW.argtypes = [w.LPVOID, w.LPCWSTR]
+    k.SetInformationJobObject.argtypes = [w.HANDLE, ctypes.c_int, w.LPVOID, w.DWORD]
+    k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
+    job, limits = k.CreateJobObjectW(None, None), Limits(flags=0x2000)  # KILL_ON_JOB_CLOSE
+    if job and k.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        k.AssignProcessToJobObject(job, int(proc._handle))
+    return job  # bleibt bis zum Ende der App offen
 
 
 class Player:
@@ -38,7 +101,10 @@ class Player:
 
     def _drop(self):
         if self.sock:
-            self.sock.close()
+            try:
+                self.sock.close()
+            except OSError:  # Pipe schon abgerissen
+                pass
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:
@@ -52,27 +118,27 @@ class Player:
         if self._alive():
             return
         self._drop()
-        if not shutil.which("mpv"):
+        exe = mpv()
+        if not exe:
             raise PlayerError("mpv ist nicht installiert.")
-        path = os.path.join(self.dir, "mpv.sock")
-        if os.path.exists(path):
+        path = rf"\\.\pipe\pocketmusic-{secrets.token_hex(8)}" if WINDOWS else os.path.join(self.dir, "mpv.sock")
+        if not WINDOWS and os.path.exists(path):
             os.unlink(path)
         self.proc = subprocess.Popen(
-            ["mpv", "--idle=yes", "--no-terminal", "--audio-display=no", "--force-window=no", "--title=PocketMusic – ${media-title}",
+            [exe, "--idle=yes", "--no-terminal", "--audio-display=no", "--force-window=no", "--title=PocketMusic – ${media-title}",
              "--resume-playback=no", f"--volume={self.state['volume']}", "--volume-max=100",
              f"--input-ipc-server={path}", *self.extra],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(100):
-            s = socket.socket(socket.AF_UNIX)
+        if WINDOWS:
+            self.job = tie(self.proc)
+        for _ in range(300 if WINDOWS else 100):  # beim ersten Start prüft der Virenschutz mpv
             try:
-                s.connect(path)
+                s = connect(path)
             except OSError:
-                s.close()
                 if self.proc.poll() is not None:
                     break
                 time.sleep(0.05)
                 continue
-            s.settimeout(5)
             self.sock, self.buf = s, s.makefile("rb")
             self._cmd("set_property", "loop-playlist", "inf" if self.state["repeat"] else "no")
             return
@@ -90,7 +156,7 @@ class Player:
                 r = json.loads(line)
                 if r.get("request_id") == self.request and "error" in r:
                     break
-        except (OSError, AttributeError):  # Videofenster geschlossen oder abgestürzt
+        except (OSError, AttributeError, ValueError):  # Videofenster geschlossen oder abgestürzt
             self._drop()
             if default is PlayerError:
                 raise PlayerError("Die Wiedergabe wurde beendet.") from None

@@ -16,6 +16,8 @@ from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from pocketmusic import archive, resources  # noqa: E402
+from pocketmusic.config import Config  # noqa: E402
+from pocketmusic.desktop import Desktop  # noqa: E402
 from pocketmusic.library import Library, clean, kind  # noqa: E402
 from pocketmusic.player import Player  # noqa: E402
 from pocketmusic.server import Server  # noqa: E402
@@ -275,6 +277,57 @@ class PlaybackTest(Base):
         self.control("seek", "39")
         self.wait(lambda s: s["title"] != "film")
         self.assertEqual({}, self.player.state["videos"])
+
+
+class DesktopTest(Base):
+    """Kopfzeile der Windows-Version"""
+
+    def setUp(self):
+        super().setUp()
+        self.windows, self.links = [], []
+        self.cfg = os.path.join(self.tmp, "cfg", "config.json")
+        self.desktop = Desktop(Config(self.cfg), self.windows.append, self.links.append, lambda: True, "x.exe")
+
+    def test_only_with_desktop(self):
+        self.assertEqual(404, self.call("GET", "api/desktop")[0])
+        self.assertEqual(404, self.call("POST", "api/window")[0])
+        self.assertIn("/*DESKTOP*/null", self.call("GET", "")[1])
+
+    def test_ticket_works_once(self):
+        self.server.desktop = self.desktop
+        path = self.server.start_url()[len(self.server.url):]
+        self.assertNotIn(self.server.pin, path)
+        self.assertNotIn(self.server.pin, self.call("GET", "")[1])
+        self.assertNotIn(self.server.pin, self.call("GET", "?start=falsch")[1])
+        page = self.call("GET", path)[1]
+        self.assertIn(self.server.pin, page)
+        self.assertNotIn("/*ICON*/", page)
+        self.assertEqual("_con.mp3", clean("con.mp3"))
+        self.assertEqual("Conny.mp3", clean("Conny.mp3"))
+        self.assertNotIn(self.server.pin, self.call("GET", path)[1])
+        self.assertEqual(204, self.call("POST", "api/window")[0])
+        self.assertIn("?start=", self.windows[0])
+
+    def test_settings(self):
+        self.server.desktop = self.desktop
+
+        def do(cmd, value=""):
+            return self.call("POST", f"api/desktop?cmd={cmd}&value={quote(value)}")
+
+        self.assertEqual("Terminal", do("style", "Terminal")[1]["style"])
+        self.assertEqual("light", do("mode", "light")[1]["mode"])
+        self.assertEqual(resources.themes()["Terminal"]["light"], self.desktop.css())
+        do("mode", "system")
+        self.assertEqual(resources.themes()["Terminal"]["dark"], self.desktop.css())
+        for bad in ("", "a b", "192.168.1.20:x", "x&y"):
+            self.assertEqual(400, do("phone", bad)[0], bad)
+        self.assertEqual(400, do("style", "Nix")[0])
+        do("phone", "http://192.168.1.20/x")
+        do("phone", "192.168.1.20:9000")
+        self.assertEqual(["http://192.168.1.20:8080/", "http://192.168.1.20:9000/"], self.windows)
+        do("update")
+        self.assertTrue(self.links[0].endswith("/x.exe"))
+        self.assertEqual(("Terminal", "system", "192.168.1.20:9000"), tuple(Config(self.cfg)[k] for k in ("style", "mode", "phone")))
 
 
 if __name__ == "__main__":

@@ -91,6 +91,19 @@ progress{width:100%;accent-color:var(--accent)}
   <ul id="downloads"></ul>
 </section>
 
+<section id="win" hidden>
+  <h2>Handy steuern und befüllen</h2>
+  <p class="muted">Am Handy in PocketMusic den „WLAN-Zugriff“ einschalten und die Adresse hier eingeben. Verbunden wird unverschlüsselt, nur im eigenen WLAN verwenden.</p>
+  <form class="row" id="winPhone"><input type="search" class="grow" id="winHost" style="margin:0;width:auto" placeholder="192.168.1.20:8080" aria-label="Adresse vom Handy"><button class="main">Öffnen</button></form>
+  <h2 style="margin-top:20px">Design</h2>
+  <div class="row">
+    <select id="winStyle" aria-label="Design"></select>
+    <select id="winMode" aria-label="Helligkeit"></select>
+    <button id="winUpdate" class="main" hidden></button>
+    <span class="muted" id="winVersion"></span>
+  </div>
+</section>
+
 <section id="sync" hidden>
   <h2>Mit dem Handy abgleichen</h2>
   <form class="row" id="pairForm">
@@ -167,10 +180,14 @@ function applyTheme(t) {
   for (const p in t) document.documentElement.style.setProperty(p, t[p]);
 }
 applyTheme(/*THEME*/null);
-/* Linux-Version: der Server setzt hier true ein */
+/* PC-Version: der Server setzt hier true ein */
 const PC = /*PC*/false;
 if (PC) { $('app').append($('sync'), $('drop').parentNode, $('free')); $('sync').hidden = false; $('lists').remove(); $('where').textContent = 'Auf diesem PC'; $('side').remove(); document.querySelector('#drop p').textContent = 'Musik oder Videos hierher ziehen, um sie in deine Sammlung zu kopieren'; }
 const demo = !/^https?:$/.test(location.protocol) || location.search === '?demo';
+/* Windows-Version: Zugang und Kopfzeile, siehe linux/pocketmusic/desktop.py */
+const KEY = /*KEY*/'', DESKTOP = /*DESKTOP*/null;
+if (KEY) sessionStorage.setItem('pin', KEY);
+if (DESKTOP) { if (location.search) history.replaceState(null, '', '/'); const i = document.createElement('link'); i.rel = 'icon'; i.href = 'data:image/svg+xml,' + encodeURIComponent(/*ICON*/''); document.head.append(i); }
 let pin = sessionStorage.getItem('pin') || '', filter = 'audio', files = [], timer, dragging = null, free = Infinity;
 
 let syncRan = false, syncTimer;
@@ -208,6 +225,27 @@ if (PC) {
   $('syncRun').onclick = () => sync('run');
   $('unpair').onclick = () => { if (confirm('Kopplung aufheben? Die Musik bleibt auf beiden Geräten.')) sync('unpair'); };
   $('resume').onclick = async () => { $('resume').disabled = true; await sync('resume'); $('resume').disabled = false; refresh().catch(fail); };
+}
+
+if (DESKTOP) {
+  const run = async (cmd, value = '') => { try { drawDesktop(await api('POST', '/api/desktop', {cmd, value})); say(); await refresh(); } catch (e) { fail(e); } };
+  const drawDesktop = d => {
+    $('winStyle').value = d.style; $('winMode').value = d.mode;
+    $('winUpdate').hidden = !d.update; $('winUpdate').textContent = 'Update ' + d.update + ' laden';
+  };
+  for (const s of DESKTOP.styles) $('winStyle').add(new Option(s, s));
+  for (const m in DESKTOP.modes) $('winMode').add(new Option(DESKTOP.modes[m], m));
+  $('winHost').value = DESKTOP.phone;
+  $('winVersion').textContent = 'Version ' + DESKTOP.version;
+  $('app').append($('win'));
+  $('win').hidden = false;
+  drawDesktop(DESKTOP);
+  $('winStyle').onchange = e => run('style', e.target.value);
+  $('winMode').onchange = e => run('mode', e.target.value);
+  $('winUpdate').onclick = () => run('update');
+  $('winPhone').onsubmit = e => { e.preventDefault(); run('phone', $('winHost').value); };
+  const look = async () => { try { drawDesktop(await api('GET', '/api/desktop')); } catch (_) {} };
+  setTimeout(look, 8000); setInterval(look, 3600000);
 }
 
 const D = {

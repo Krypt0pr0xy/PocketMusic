@@ -4,6 +4,7 @@ import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ICON = "de.pocketmusic.PocketMusic.svg"
 SRC = os.path.normpath(os.path.join(HERE, "..", "..", "app", "src", "main"))
 THEME_NAMES = ["bg", "card", "press", "line", "text", "dim", "accent", "fill", "on", "btn", "onbtn", "bad"]
 
@@ -29,6 +30,11 @@ def _read(path):
 def page():
     p = os.path.join(HERE, "index.html")
     return _read(p if os.path.exists(p) else os.path.join(SRC, "assets", "web", "index.html"))
+
+
+def icon():
+    p = os.path.join(HERE, ICON)
+    return _read(p if os.path.exists(p) else os.path.join(HERE, "..", "packaging", ICON))
 
 
 def themes():

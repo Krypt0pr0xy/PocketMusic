@@ -36,7 +36,7 @@ public final class WifiActivity extends BaseActivity {
                 Sync.unpair();
                 recreate();
             })));
-        } else add(Ui.text(this, "Musik automatisch mit dem PC abgleichen: In PocketMusic für Linux unter „Mit dem Handy abgleichen“ Adresse und PIN eingeben.", 14, Ui.MUTED));
+        } else add(Ui.text(this, "Musik automatisch mit dem PC abgleichen: In PocketMusic für den PC unter „Mit dem Handy abgleichen“ Adresse und PIN eingeben.", 14, Ui.MUTED));
         add(Ui.text(this, "Die Verbindung ist unverschlüsselt. Nur im eigenen Heim-WLAN verwenden.\n\n"
                 + "Schaltet sich nach 15 Minuten ohne Nutzung ab.", 14, Ui.MUTED));
         String path = Library.get().root().getPath();

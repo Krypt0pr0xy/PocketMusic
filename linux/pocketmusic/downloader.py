@@ -2,6 +2,7 @@
 import html
 import itertools
 import json
+import os
 import re
 import threading
 import urllib.error
@@ -173,7 +174,7 @@ class Downloader:
                     i["got"] += len(b)
                     return b
 
-                i["name"] = self.lib.store(name, read, size).split("/")[-1]
+                i["name"] = os.path.basename(self.lib.store(name, read, size))
                 return
             link = self._embedded(r.read(3 << 20).decode("utf-8", "replace"), r.url) if page and may_be_page else None
         if not link:

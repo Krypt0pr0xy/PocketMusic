@@ -12,37 +12,18 @@ gi.require_version("WebKit2", "4.1")
 from gi.repository import Gio, GLib, Gtk, WebKit2  # noqa: E402
 
 from . import resources  # noqa: E402
+from .config import DOWNLOAD, MODES, RAW, Config  # noqa: E402
 from .library import Library  # noqa: E402
 from .player import Player  # noqa: E402
 from .server import Server  # noqa: E402
 from .sync import Sync  # noqa: E402
 
 APP_ID = "de.pocketmusic.PocketMusic"
-RAW = "https://raw.githubusercontent.com/Krypt0pr0xy/PocketMusic/apk/"
-DOWNLOAD = "https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/"
-MODES = {"system": "System", "light": "Hell", "dark": "Dunkel"}
 
 
 def user_dir(which, name):
     d, home = GLib.get_user_special_dir(which), GLib.get_home_dir()
     return d if d and os.path.normpath(d) != os.path.normpath(home) else os.path.join(home, name)
-
-
-class Config(dict):
-    def __init__(self, path):
-        super().__init__(style="Standard", mode="dark", phone="")
-        self.path = path
-        try:
-            with open(path, encoding="utf-8") as f:
-                self.update(json.load(f))
-        except (OSError, ValueError):
-            pass
-
-    def put(self, **kw):
-        self.update(kw)
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
-            json.dump(self, f, ensure_ascii=False)
 
 
 class App(Gtk.Application):

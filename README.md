@@ -1,15 +1,50 @@
+<div align="center">
+
+<img src="linux/packaging/de.pocketmusic.PocketMusic.svg" width="112" alt="">
+
 # PocketMusic
 
-Macht aus einem Samsung Galaxy S3 (GT-I9300, LineageOS mit Android 7.1.2) einen MP3- und Video-Player, der sich im WLAN über den Browser steuern und befüllen lässt.
+**Deine Musik und Videos auf Handy und PC. Ohne Konto, ohne Werbung, ohne Cloud.**
 
-**Download:** https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.apk (ab Android 5)
+[Android](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.apk) · [Windows](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic-Setup.exe) · [Debian / Ubuntu](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.deb) · [Arch](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.pkg.tar.zst)
 
-**PC (Linux):** Player für die eigene Musik- und Videosammlung, der sich auch mit dem Handy verbindet.
+<img src="docs/bilder/start.png" width="24%" alt="Startseite"> <img src="docs/bilder/laeuft.png" width="24%" alt="Läuft gerade"> <img src="docs/bilder/playlist.png" width="24%" alt="Playlist"> <img src="docs/bilder/musikjahr.png" width="24%" alt="Dein Musikjahr">
 
-- Debian 12+, Ubuntu 22.04+, Mint: [PocketMusic.deb](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.deb), dann `sudo apt install ./PocketMusic.deb`
-- Arch, Manjaro: [PocketMusic.pkg.tar.zst](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.pkg.tar.zst), dann `sudo pacman -U PocketMusic.pkg.tar.zst`
+</div>
 
-## Benutzen
+## Herunterladen
+
+| Gerät | Datei | Installieren |
+|---|---|---|
+| **Android** ab 5 | [PocketMusic.apk](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.apk) | Öffnen und „Unbekannte Quellen“ erlauben |
+| **Windows** 10 (ab 1903) und 11, 64 Bit | [PocketMusic-Setup.exe](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic-Setup.exe) | Öffnen. Warnt Windows: „Weitere Informationen“ → „Trotzdem ausführen“ |
+| **Debian** 12+, Ubuntu 22.04+, Mint | [PocketMusic.deb](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.deb) | `sudo apt install ./PocketMusic.deb` |
+| **Arch**, Manjaro | [PocketMusic.pkg.tar.zst](https://github.com/Krypt0pr0xy/PocketMusic/raw/apk/PocketMusic.pkg.tar.zst) | `sudo pacman -U PocketMusic.pkg.tar.zst` |
+
+Neue Versionen zeigt die App selbst an. Die Windows-Version ist neu und noch nicht auf vielen PCs erprobt.
+
+## Was es kann
+
+- **Überall steuern:** Handy im WLAN vom Browser aus befüllen und bedienen, auch ein altes Galaxy S3.
+- **Gemeinsam hören ohne Internet:** eine Runde starten, alle geben Lieder dazu und stimmen ab. Im „Orchester“ werden mehrere Handys zu einer Anlage.
+- **Automatisch aufräumen:** Lieder nach Interpret und Album sortieren, Cover holen, Doppelte finden.
+- **Podcasts und Radio:** suchen, abonnieren, laden, aufnehmen.
+- **Freie Musik:** direkt suchen und laden, oder einen Link einfügen.
+- **Abgleich mit dem PC:** Musik in beide Richtungen übertragen und an derselben Stelle weiterhören.
+
+| | Android | Windows, Linux |
+|---|:---:|:---:|
+| Musik und Videos abspielen | ✓ | ✓ |
+| Freie Musik suchen, Links laden | ✓ | ✓ |
+| Abgleich Handy ↔ PC | ✓ | ✓ |
+| Fünf Designs, hell und dunkel | ✓ | ✓ |
+| Playlists, Podcasts, Radio | ✓ | |
+| Gemeinsam hören, Orchester | ✓ | |
+| Lieder sortieren, Aufräumen, Import | ✓ | |
+| Songtexte, Equalizer, gleiche Lautstärke | ✓ | |
+| Wecker, Einschlaf-Timer, Widget, Android Auto | ✓ | |
+
+## So geht’s
 
 1. APK installieren („Unbekannte Quellen“ erlauben) und öffnen.
 2. „WLAN-Zugriff“ einschalten, die angezeigte Adresse am PC im Browser öffnen und die PIN eingeben.
@@ -26,21 +61,19 @@ Der Gastgeber kann die Gäste abstimmen lassen, was als Nächstes kommt, und im 
 
 **Außerdem auf „Start“ (oben schieben):** Aufräumen (doppelte Lieder, große Dateien), Wecker mit Musik oder Radio und der Jahresrückblick. In den Einstellungen: gleiche Lautstärke und Sicherung für ein neues Handy. Radio aufnehmen: roter Punkt bei „Läuft gerade“.
 
-**Mit dem PC abgleichen:** Am Handy „WLAN-Zugriff“ einschalten, in der Linux-Version unter „Mit dem Handy abgleichen“ Adresse und PIN eingeben. Danach lässt sich ein Lied auch auf dem anderen Gerät an derselben Stelle weiterhören.
+**Mit dem PC abgleichen:** Am Handy „WLAN-Zugriff“ einschalten, in der PC-Version unter „Mit dem Handy abgleichen“ Adresse und PIN eingeben. Danach lässt sich ein Lied auch auf dem anderen Gerät an derselben Stelle weiterhören.
 
 **Teilen:** Lieder lange drücken → „Aktionen“ → „Teilen“, Playlists über das Symbol oben rechts.
 
 **Android Auto:** In der Android-Auto-App ganz unten mehrmals auf die Version tippen, dann im Menü oben rechts „Entwicklereinstellungen“ öffnen und „Unbekannte Quellen“ einschalten. Danach erscheint PocketMusic im Auto.
-
-Playlists im Browser, Radio, Podcasts, Import, Songtexte, Equalizer, Einschlaf-Timer und Widget gibt es in der Android-App, nicht in der Linux-Version.
 
 Liegt der Ordner auf der microSD, löscht Android ihn beim Deinstallieren der App. Updates behalten alle Dateien.
 
 ## Bauen
 
 - Testen: `LC_ALL=C.UTF-8 ./gradlew testDebugUnitTest`
-- Linux-Version testen (mit mpv und ffmpeg auch die Wiedergabe): `python3 -m unittest discover linux/tests`
-- Nur Linux-Pakete bauen: `scripts/build-linux.sh`
+- PC-Version testen (mit mpv und ffmpeg auch die Wiedergabe): `python3 -m unittest discover linux/tests`
+- Nur PC-Pakete bauen: `scripts/build-linux.sh`, `scripts/build-windows.sh`
 - Bauen und bereitstellen: `scripts/publish-apk.sh` (braucht `keystore.properties` und den Schlüssel, beide liegen nicht im Git)
 
 Einzelheiten: [Spezifikation](docs/SPEC.md). Die Prüfungen am echten Gerät (Abschnitt 12) stehen noch aus.

@@ -252,9 +252,17 @@ Auf dem echten Gerät zu prüfen:
 - [ ] Der Server schaltet sich nach 15 Minuten ohne Nutzung ab.
 - [ ] Nach einem Neustart sind Warteschlange und Position noch da.
 
-## 13. Linux-Version
+## 13. PC-Version (Linux und Windows)
 
 - Fenster mit zwei Ansichten: „Dieser PC“ spielt die Musik- und Videoordner des Benutzers über mpv ab, „Handy“ öffnet die Web-Oberfläche des Handys.
 - „Dieser PC“ benutzt dieselbe Seite und Schnittstelle (Abschnitt 7) über einen Server, der nur lokal erreichbar ist und bei jedem Start einen neuen Zugangsschlüssel bekommt.
 - Hinzugefügte Dateien werden in den Musik- oder Videoordner kopiert, gelöschte landen im Papierkorb.
-- Pakete: `.deb` und `.pkg.tar.zst`. Neue Versionen werden angezeigt, installiert wird von Hand.
+- Pakete: `.deb`, `.pkg.tar.zst` und `PocketMusic-Setup.exe`. Neue Versionen werden angezeigt, installiert wird von Hand.
+
+### Windows
+
+- Ab Windows 10 (64 Bit). Der Installer braucht keinen Administrator und bringt Python und mpv mit; Musik und Einstellungen bleiben beim Deinstallieren.
+- Das Fenster ist Edge (sonst Chrome) im App-Modus mit eigenem Profil, ohne beide der normale Browser. Sind alle Fenster zu, endet die App: sofort, im normalen Browser nach 150 Sekunden ohne Anfrage.
+- Den Zugangsschlüssel bekommt die Seite über eine Adresse, die nur einmal gilt. Ein zweiter Start öffnet ein weiteres Fenster der laufenden App.
+- Design, Update und „Handy steuern“ stehen unten in der Seite. Das Handy öffnet sich in einem eigenen Fenster.
+- `GET /api/desktop` liefert `{styles, modes, style, mode, phone, version, update}`, `POST /api/desktop?cmd=style|mode|phone|update&value=` ändert oder öffnet, `POST /api/window` öffnet ein Fenster. Ohne Windows-Kopfzeile antworten beide mit 404.

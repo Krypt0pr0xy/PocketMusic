@@ -9,6 +9,7 @@ local.properties
 *.keystore
 keystore.properties
 linux/build/
+PocketMusic-Setup.exe
 __pycache__/
 *.deb
 *.zst

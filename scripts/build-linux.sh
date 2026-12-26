@@ -12,10 +12,8 @@ OUT=$PWD/linux/build; mkdir -p "$OUT"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 R=$TMP/root; L=$R/usr/lib/pocketmusic/pocketmusic
 umask 022
-install -d "$L"
-install -m644 linux/pocketmusic/*.py app/src/main/assets/web/index.html "$L/"
-PYTHONPATH=linux PYTHONDONTWRITEBYTECODE=1 python3 -c 'import json; from pocketmusic import resources; print(json.dumps(resources.themes()))' > "$L/themes.json"
-printf '{"version":"%s","buildId":%s}\n' "$VER" "$BUILD_ID" > "$L/build.json"
+scripts/stage-pc.sh "$L" "$VER" "$BUILD_ID"
+rm "$L/windows.py"
 install -Dm755 linux/packaging/pocketmusic "$R/usr/bin/pocketmusic"
 install -Dm644 linux/packaging/$APP.desktop "$R/usr/share/applications/$APP.desktop"
 install -Dm644 linux/packaging/$APP.svg "$R/usr/share/icons/hicolor/scalable/apps/$APP.svg"

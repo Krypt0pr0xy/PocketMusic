@@ -1,12 +1,15 @@
 """Web-Oberfläche und Schnittstelle, nur auf diesem PC erreichbar (docs/SPEC.md, Abschnitt 7)."""
 import hmac
 import json
+import os
 import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from . import archive, library, resources
+from .desktop import DesktopError
 from .downloader import Downloader
 from .player import PlayerError
 from .sync import SyncError
@@ -22,16 +25,21 @@ class HttpError(Exception):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # dort könnte sich sonst ein anderes Programm auf denselben Port setzen
 
-    def __init__(self, lib, player, trash, theme, sync=None):
+    def __init__(self, lib, player, trash, theme, sync=None, desktop=None):
         """trash(path) legt eine Datei in den Papierkorb, theme() liefert die CSS-Variablen"""
         self.lib, self.player, self.trash, self.theme = lib, player, trash, theme
-        self.sync = sync
+        self.sync, self.desktop = sync, desktop  # desktop: Kopfzeile in der Seite, siehe desktop.py
+        self.used = time.monotonic()  # letzte Anfrage der Oberfläche
         self.downloads = Downloader(lib, RESERVE)
         self.pin = secrets.token_urlsafe(24)
         super().__init__(("127.0.0.1", 0), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
         self.url = f"http://{self.host}/"
+
+    def start_url(self):
+        return f"{self.url}?start={self.desktop.ticket()}"
 
     def start(self):
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -65,9 +73,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise HttpError(404, "Adresse unbekannt.")
             if u.path == "/" and self.command == "GET":
                 page = resources.page().replace("/*THEME*/null", json.dumps(s.theme())).replace("/*PC*/false", "true")
+                if s.desktop:
+                    page = page.replace("/*DESKTOP*/null", json.dumps(s.desktop.info())).replace("/*ICON*/''", json.dumps(resources.icon()))
+                    if s.desktop.redeem(self.q.get("start", "")):
+                        page = page.replace("/*KEY*/''", json.dumps(s.pin))
                 return self._send(200, page.encode(), "text/html; charset=utf-8")
             route = {"GET /api/status": self.status, "GET /api/files": self.files, "POST /api/control": self.control,
                      "DELETE /api/files": self.delete, "PUT /api/upload": self.upload,
+                     "GET /api/desktop": self.desktop, "POST /api/desktop": self.desktop, "POST /api/window": self.window,
                      "GET /api/sync": self.sync_state, "POST /api/sync": self.sync_do,
                      "GET /api/search": self.search, "GET /api/search/item": self.search,
                      "POST /api/download": self.download, "DELETE /api/download": self.cancel}.get(f"{self.command} {u.path}")
@@ -77,6 +90,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise HttpError(401, "Kein Zugriff.")
             if not route:
                 raise HttpError(404, "Adresse unbekannt.")
+            s.used = time.monotonic()
             route()
         except HttpError as e:
             self._json(e.code, {"error": str(e)})
@@ -90,6 +104,21 @@ class Handler(BaseHTTPRequestHandler):
     def status(self):
         s = self.server
         self._json(200, {**s.player.status(), "free": s.lib.free(), "theme": s.theme(), "downloads": s.downloads.list()})
+
+    def desktop(self):
+        d = self.server.desktop
+        if not d:
+            raise HttpError(404, "Adresse unbekannt.")
+        try:
+            self._json(200, d.info() if self.command == "GET" else d.do(self.q.get("cmd"), self.q.get("value", "")))
+        except DesktopError as e:
+            raise HttpError(400, str(e)) from None
+
+    def window(self):
+        if not self.server.desktop:
+            raise HttpError(404, "Adresse unbekannt.")
+        self.server.desktop.open_window(self.server.start_url())
+        self._send(204)
 
     def sync_state(self):
         if not self.server.sync:
