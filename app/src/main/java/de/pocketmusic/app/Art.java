@@ -66,6 +66,15 @@ final class Art {
         return v;
     }
 
+    /** So hoch wie breit, auch nach dem Drehen */
+    static View square(ImageView v) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(v.getContext()) {
+            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w), MeasureSpec.EXACTLY)); }
+        };
+        f.addView(v, Ui.MATCH, Ui.MATCH);
+        return f;
+    }
+
     private static String key(Track t) {
         return t.file == null ? Library.hash(t.image) : t.id + "-" + Long.toHexString(t.modified) + "-" + Long.toHexString(Edits.cover(t).lastModified());
     }

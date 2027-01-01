@@ -2,6 +2,7 @@ package de.pocketmusic.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,7 +15,12 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Gemeinsamer Aufbau: Überschrift, Inhalt, darunter der laufende Titel und die Leiste mit den vier Bereichen. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Gemeinsamer Aufbau: Überschrift, Inhalt, darunter der laufende Titel und die Leiste mit den vier Bereichen.
+ * Im Querformat steht die Leiste links, und Bedienelemente stehen neben der Liste statt darüber. Beim Drehen bleibt die Seite offen.
+ */
 abstract class BaseActivity extends Activity implements Player.Listener, Library.Listener, WebServer.Listener {
     /** Bereiche der unteren Leiste, NONE = Seite ohne Leiste */
     static final int NONE = -1, HOME = 0, SEARCH = 1, LIBRARY = 2, TOGETHER = 3;
@@ -22,7 +28,12 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
     private static final int[] ICONS = {R.drawable.ic_home, R.drawable.ic_search, R.drawable.ic_library, R.drawable.ic_group};
 
     protected LinearLayout page, root, bar;
-    private LinearLayout chrome;
+    private LinearLayout chrome, outer, nav;
+    /** Was den restlichen Platz bekommt und im Querformat neben dem Übrigen steht */
+    protected final List<View> fills = new ArrayList<>();
+    /** Inhalt von root in der Reihenfolge des Hochformats, solange er aufgeteilt ist; sonst null */
+    private List<View> order;
+    private final List<Runnable> turned = new ArrayList<>();
     private Mini mini;
     private boolean resumed;
 
@@ -83,6 +94,9 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
 
     /** Kopfzeile, darunter der Inhalt. */
     protected void screen(String title) {
+        fills.clear();
+        order = null;
+        nav = null;
         page = Ui.column(this);
         page.setBackgroundColor(Ui.BG);
         page.setFocusableInTouchMode(true); // Suchfeld soll nicht sofort den Fokus bekommen
@@ -103,8 +117,98 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
         root.setClipToPadding(false); // Reihen gehen bis an den Rand
         root.setClipChildren(false);
         page.addView(root, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        outer = new LinearLayout(this);
+        outer.addView(page);
         if (tab() != NONE) chrome();
-        setContentView(page);
+        placeNav();
+        setContentView(outer);
+    }
+
+    /** Querformat mit genug Breite für zwei Spalten */
+    protected boolean flat() {
+        Configuration c = getResources().getConfiguration();
+        return c.orientation == Configuration.ORIENTATION_LANDSCAPE && c.screenWidthDp >= 480;
+    }
+
+    /** Im Querformat Bedienelemente und Liste nebeneinander? */
+    protected boolean split() { return true; }
+
+    /** Ob der Platzfüller (Cover) links steht */
+    protected boolean fillFirst() { return false; }
+
+    /** Jetzt und nach jedem Drehen */
+    void onTurn(Runnable r) {
+        turned.add(r);
+        r.run();
+    }
+
+    @Override
+    protected void onPostCreate(Bundle b) {
+        super.onPostCreate(b);
+        arrange();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (outer != null) placeNav();
+        arrange();
+        for (Runnable r : turned) r.run();
+    }
+
+    private void placeNav() {
+        boolean flat = flat();
+        outer.setOrientation(flat ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        page.setLayoutParams(flat ? new LinearLayout.LayoutParams(0, Ui.MATCH, 1) : new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        if (nav == null) return;
+        outer.removeView(nav);
+        nav.setOrientation(flat ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        int h = Ui.dp(this, 56);
+        for (int i = 0; i < nav.getChildCount(); i++) nav.getChildAt(i).setLayoutParams(flat ? new LinearLayout.LayoutParams(Ui.MATCH, h) : new LinearLayout.LayoutParams(0, h, 1));
+        outer.addView(nav, flat ? 0 : 1, flat ? new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.MATCH) : new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+    }
+
+    /** Teilt den Inhalt im Querformat in zwei Spalten und stellt ihn im Hochformat wieder untereinander. */
+    private void arrange() {
+        boolean two = flat() && split() && !fills.isEmpty() && (order != null || root.getChildCount() > fills.size());
+        if (two == (order != null)) return;
+        if (!two) {
+            List<View> l = order;
+            order = null;
+            for (View v : l) ((ViewGroup) v.getParent()).removeView(v);
+            root.removeAllViews();
+            root.setOrientation(LinearLayout.VERTICAL);
+            for (View v : l) root.addView(v);
+            return;
+        }
+        order = new ArrayList<>();
+        for (int i = 0; i < root.getChildCount(); i++) order.add(root.getChildAt(i));
+        root.removeAllViews();
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        int p = Ui.dp(this, 16);
+        LinearLayout side = Ui.column(this), main = Ui.column(this);
+        side.setPadding(p, 0, p, 0);
+        side.setGravity(fillFirst() ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+        for (LinearLayout l : new LinearLayout[]{side, main}) {
+            l.setClipToPadding(false);
+            l.setClipChildren(false);
+        }
+        for (View v : order) (fills.contains(v) ? main : side).addView(v);
+        ScrollView s = new ScrollView(this);
+        s.setVerticalScrollBarEnabled(false);
+        s.setFillViewport(true);
+        s.addView(side);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, Ui.MATCH, fillFirst() ? 5 : 1), mp = new LinearLayout.LayoutParams(0, Ui.MATCH, fillFirst() ? 4 : 1);
+        if (fillFirst()) {
+            sp.rightMargin = -p;
+            root.addView(main, mp);
+            root.addView(s, sp);
+        } else {
+            sp.leftMargin = -p;
+            root.addView(s, sp);
+            root.addView(main, mp);
+        }
     }
 
     private void chrome() {
@@ -116,7 +220,7 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
         m.leftMargin = m.rightMargin = Ui.dp(this, 8);
         m.topMargin = m.bottomMargin = Ui.dp(this, 4);
         chrome.addView(mini.view, m);
-        LinearLayout nav = new LinearLayout(this);
+        nav = new LinearLayout(this);
         nav.setBackgroundColor(Ui.SURFACE);
         for (int i = 0; i < NAMES.length; i++) {
             final int n = i;
@@ -133,9 +237,8 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
             b.setBackground(Ui.borderless(this));
             b.setContentDescription(NAMES[i] + (on ? ", ausgewählt" : ""));
             b.setOnClickListener(v -> go(n));
-            nav.addView(b, new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1));
+            nav.addView(b);
         }
-        chrome.addView(nav);
         page.addView(chrome);
         // Über der Tastatur ist kein Platz dafür
         page.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
@@ -143,7 +246,10 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
             page.getWindowVisibleDisplayFrame(r);
             int hidden = page.getRootView().getHeight() - r.bottom;
             int v = hidden > page.getRootView().getHeight() / 5 ? View.GONE : View.VISIBLE;
-            if (chrome.getVisibility() != v) chrome.setVisibility(v);
+            if (chrome.getVisibility() != v) {
+                chrome.setVisibility(v);
+                nav.setVisibility(v);
+            }
         });
     }
 
@@ -197,6 +303,10 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
     /** Nimmt den restlichen Platz ein. */
     protected <V extends View> V fill(V v) {
         root.addView(v, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));
+        fills.add(v);
+        // root schneidet nicht ab: Listen sollen beim Schieben trotzdem nicht über das zeichnen, was darüber steht
+        if (v instanceof android.widget.AdapterView || v instanceof ScrollView)
+            v.addOnLayoutChangeListener((x, l, t, r, b, ol, ot, or, ob) -> x.setClipBounds(new Rect(0, 0, r - l, b - t)));
         return v;
     }
 

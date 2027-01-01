@@ -28,6 +28,8 @@ public final class VideosActivity extends BaseActivity {
 
     @Override protected int tab() { return LIBRARY; }
 
+    @Override protected boolean split() { return false; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);

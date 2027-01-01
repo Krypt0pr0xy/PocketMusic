@@ -46,6 +46,7 @@ public final class MusicActivity extends BaseActivity {
 
     @Override protected int tab() { return LIBRARY; }
     @Override protected boolean top() { return true; }
+    @Override protected boolean split() { return false; } // hätte links fast nichts
 
     @Override
     protected void onCreate(Bundle b) {
@@ -91,7 +92,8 @@ public final class MusicActivity extends BaseActivity {
         groupList = fill(Ui.list(this));
         groupList.setOnItemClickListener((p, v, i, id) -> openList(((Map.Entry<?, ?>) p.getItemAtPosition(i)).getKey().toString()));
         grid = fill(new GridView(this));
-        grid.setNumColumns(columns());
+        grid.setNumColumns(GridView.AUTO_FIT);
+        grid.setColumnWidth(Ui.dp(this, 130));
         grid.setHorizontalSpacing(Ui.dp(this, 16));
         grid.setVerticalSpacing(Ui.dp(this, 16));
         grid.setVerticalScrollBarEnabled(false);
@@ -103,8 +105,6 @@ public final class MusicActivity extends BaseActivity {
             @Override public void afterTextChanged(Editable s) { onLibraryChanged(); }
         });
     }
-
-    private int columns() { return Math.max(2, getResources().getConfiguration().screenWidthDp / 170); }
 
     private RowAdapter<Map.Entry<String, Integer>> groups(int image) {
         return new RowAdapter<Map.Entry<String, Integer>>(this, image) {
@@ -131,8 +131,7 @@ public final class MusicActivity extends BaseActivity {
         public View getView(int i, View v, ViewGroup parent) {
             if (v == null) {
                 LinearLayout l = Ui.column(MusicActivity.this);
-                int n = columns(), w = Ui.dp(MusicActivity.this, (getResources().getConfiguration().screenWidthDp - 16 - 16 * n) / (float) n);
-                l.addView(Art.view(MusicActivity.this, false), new LinearLayout.LayoutParams(Ui.MATCH, w));
+                l.addView(Art.square(Art.view(MusicActivity.this, false)));
                 TextView t = Ui.oneLine(Ui.heading(Ui.text(MusicActivity.this, "", 14, Ui.TEXT)));
                 t.setPadding(0, Ui.dp(MusicActivity.this, 8), 0, 0);
                 l.addView(t);
@@ -142,7 +141,7 @@ public final class MusicActivity extends BaseActivity {
             String k = items.get(i).getKey();
             Track t = samples.get(k);
             LinearLayout l = (LinearLayout) v;
-            Lists.show((ImageView) l.getChildAt(0), k, t, true);
+            Lists.show((ImageView) ((ViewGroup) l.getChildAt(0)).getChildAt(0), k, t, true);
             ((TextView) l.getChildAt(1)).setText(Lists.title(k));
             ((TextView) l.getChildAt(2)).setText(t == null || t.artist.isEmpty() ? items.get(i).getValue() + " Titel" : t.artist);
             return v;

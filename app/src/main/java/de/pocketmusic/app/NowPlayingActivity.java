@@ -53,6 +53,8 @@ public final class NowPlayingActivity extends BaseActivity {
         overridePendingTransition(R.anim.stay, R.anim.down);
     }
 
+    @Override protected boolean fillFirst() { return true; }
+
     /** Hält das Cover quadratisch und mittig, egal wie viel Platz bleibt. */
     private static final class Square extends FrameLayout {
         Square(Context c) { super(c); }

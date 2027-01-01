@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -35,7 +36,9 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.Socket;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -546,6 +549,55 @@ public class AppTest {
             }
         }
         suffix = "";
+    }
+
+    /** Drehen und zurück: Seite und Eingaben bleiben, danach ist alles wieder an seinem Platz. */
+    @Test
+    public void rotation() throws Exception {
+        for (String n : new String[]{"Abendlicht.mp3", "Bergwind.mp3", "Morgenrot.mp3", "Seeblick.mp3", "Nachtzug.mp3"})
+            call("PUT", "/api/upload?name=" + n, WebServer.get().pin(), new byte[1000]);
+        Player.get().playList(Library.get().list(false), 0);
+        for (Class<? extends Activity> c : Arrays.asList(MainActivity.class, MusicActivity.class, NowPlayingActivity.class, PlaylistActivity.class, GroupActivity.class,
+                QueueActivity.class, SearchActivity.class, PodcastsActivity.class, PodcastActivity.class, RadioActivity.class, DownloadActivity.class, SortActivity.class, CleanActivity.class,
+                LyricsActivity.class, EqualizerActivity.class, SettingsActivity.class, ImportActivity.class, PhoneMusicActivity.class, WifiActivity.class,
+                VideosActivity.class, PartyActivity.class, PartyAddActivity.class, GuestActivity.class, AlarmActivity.class, RecapActivity.class)) {
+            RuntimeEnvironment.setQualifiers("w360dp-h616dp-port-xhdpi");
+            org.robolectric.android.controller.ActivityController<? extends Activity> k = build(c, new android.content.Intent().putExtra("key", "songs")).setup();
+            BaseActivity a = (BaseActivity) k.get();
+            List<String> before = places(a);
+            for (String q : new String[]{"w616dp-h336dp-land-xhdpi", "w360dp-h616dp-port-xhdpi"}) {
+                RuntimeEnvironment.setQualifiers(q);
+                k.configurationChange(new android.content.res.Configuration(RuntimeEnvironment.getApplication().getResources().getConfiguration()));
+                settle();
+                assertSame(c.getSimpleName(), a, k.get());
+                boolean land = q.contains("land");
+                assertEquals(land, a.flat());
+                View d = a.getWindow().getDecorView(); // Robolectric passt das Fenster nicht selbst an
+                int w = land ? 1232 : 720, h = land ? 672 : 1232;
+                for (int i = 0; i < 2; i++) {
+                    d.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                    d.layout(0, 0, w, h);
+                    settle();
+                }
+                for (View f : a.fills) if (f.getVisibility() == View.VISIBLE && f.getLayoutParams().height == 0) assertTrue(c.getSimpleName() + " " + q + " " + f.getHeight(), f.getHeight() > Ui.dp(a, land ? 120 : 30));
+            }
+            assertEquals(c.getSimpleName(), before, places(a));
+            k.pause().stop().destroy();
+            RuntimeEnvironment.setQualifiers("w616dp-h336dp-land-xhdpi");
+            k = build(c, new android.content.Intent().putExtra("key", "songs")).setup(); // schon quer geöffnet
+            settle();
+            suffix = "-quer";
+            save(k.get());
+            suffix = "";
+            if (c == SearchActivity.class) assertTrue(((BaseActivity) k.get()).root.getChildAt(0) instanceof android.widget.ScrollView);
+            k.pause().stop().destroy();
+        }
+    }
+
+    private static List<String> places(BaseActivity a) {
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < a.root.getChildCount(); i++) l.add(System.identityHashCode(a.root.getChildAt(i)) + " " + ((android.widget.LinearLayout.LayoutParams) a.root.getChildAt(i).getLayoutParams()).weight);
+        return l;
     }
 
     /** Wie ein Bild auf dem Handy: Hintergrundarbeit abwarten */

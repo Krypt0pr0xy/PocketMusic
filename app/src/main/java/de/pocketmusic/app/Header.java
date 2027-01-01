@@ -36,15 +36,26 @@ final class Header {
         view.setPadding(0, 0, 0, s);
         cover = Art.view(a, key.startsWith("artist:"));
         cover.setElevation(s / 2);
-        LinearLayout.LayoutParams c = new LinearLayout.LayoutParams(Ui.dp(a, 176), Ui.dp(a, 176));
-        c.gravity = Gravity.CENTER_HORIZONTAL;
-        c.bottomMargin = s * 2;
-        c.topMargin = s;
-        view.addView(cover, c);
+        LinearLayout text = Ui.column(a);
+        view.addView(cover);
+        view.addView(text);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        a.onTurn(() -> { // im Querformat steht der Text neben dem Cover
+            boolean flat = a.flat();
+            view.setOrientation(flat ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            int w = Ui.dp(a, flat ? 128 : 176);
+            LinearLayout.LayoutParams c = new LinearLayout.LayoutParams(w, w);
+            c.gravity = flat ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL;
+            c.topMargin = s;
+            if (flat) c.rightMargin = s * 2;
+            else c.bottomMargin = s * 2;
+            cover.setLayoutParams(c);
+            text.setLayoutParams(flat ? new LinearLayout.LayoutParams(0, Ui.WRAP, 1) : new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP));
+        });
         TextView t = Ui.heading(Ui.text(a, title, 24, Ui.TEXT));
         t.setMaxLines(2);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        view.addView(t);
+        text.addView(t);
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(info = Ui.plain(Ui.text(a, "", 14, Ui.MUTED)), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
@@ -61,7 +72,7 @@ final class Header {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.dp(a, 56), Ui.dp(a, 56));
         p.leftMargin = s;
         row.addView(play, p);
-        view.addView(row);
+        text.addView(row);
         list.addHeaderView(view, null, false);
         list.setFastScrollEnabled(false); // der Kopf macht dessen Anzeige falsch
     }

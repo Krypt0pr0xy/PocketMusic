@@ -71,6 +71,7 @@ public final class GuestActivity extends BaseActivity implements Guest.Listener 
         roles = Ui.column(this);
         add(roles);
         next = add(Ui.section(this, "Als Nächstes"));
+        fills.add(next); // bleibt über der Liste
         ListView list = fill(Ui.list(this));
         list.setOnItemClickListener((p, v, i, id) -> vote(adapter.items.get(i)));
         adapter = new RowAdapter<JSONObject>(this, RowAdapter.PLAIN) {

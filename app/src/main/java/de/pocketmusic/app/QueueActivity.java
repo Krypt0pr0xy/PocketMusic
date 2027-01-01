@@ -12,6 +12,8 @@ public final class QueueActivity extends BaseActivity {
     private DragList list;
     private TextView info;
 
+    @Override protected boolean split() { return false; }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);

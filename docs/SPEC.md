@@ -47,6 +47,8 @@ Dazu ein Widget für den Startbildschirm. Bearbeitete Angaben und Cover speicher
 
 **Android Auto:** `CarService` liefert die Auswahl (Musik, Playlists, Radio, Podcasts), gesteuert wird über die `MediaSession`, auch per Sprache. Schlüssel der Listen: siehe `Lists.java`. Weil die App nicht aus dem Play Store kommt, muss in Android Auto unter den Entwicklereinstellungen „Unbekannte Quellen“ eingeschaltet sein.
 
+**Drehen:** Alle Seiten drehen sich mit, wenn das automatische Drehen in Android an ist, und behalten dabei Eingaben und Auswahl. Im Querformat steht die Leiste mit den vier Bereichen links; Suchfelder und Tasten stehen neben der Liste, das Cover neben den Tasten. Nur der klingelnde Wecker bleibt hochkant, Videos bleiben quer.
+
 ## 4. Wiedergabe
 
 - Android-`MediaPlayer` in einem Vordergrunddienst mit Benachrichtigung. Musik läuft bei ausgeschaltetem Display weiter.

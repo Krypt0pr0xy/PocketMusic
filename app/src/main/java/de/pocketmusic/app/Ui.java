@@ -317,6 +317,7 @@ final class Ui {
         for (int i = 0; i < children.length; i++) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, WRAP, 1);
             if (i > 0) p.leftMargin = dp(c, 8);
+            if (children[i] instanceof Button) children[i].setPadding(dp(c, 4), children[i].getPaddingTop(), dp(c, 4), children[i].getPaddingBottom()); // mittig, braucht kaum Rand
             l.addView(children[i], p);
         }
         return l;
