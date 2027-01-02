@@ -26,8 +26,8 @@ import java.util.zip.ZipOutputStream;
  * Nicht dabei: die Musik selbst sowie PIN und Kopplung mit dem PC.
  */
 final class Backup {
-    private static final String[] PREFS = {"edits", "effects", "settings", "player", "episodes", "heard", "stats", "videos", "sorter", "loudness"},
-            FILES = {"playlists.json", "radio.json", "podcasts.json"};
+    private static final String[] PREFS = {"edits", "effects", "settings", "player", "episodes", "heard", "stats", "videos", "sorter", "loudness", "discover"},
+            FILES = {"playlists.json", "radio.json", "podcasts.json", "online.json"};
     private static final List<String> SKIP = Arrays.asList("current", "pos", "podcastCheck", "since");
     private static final String DATA = "pocketmusic.json";
     private static final int VERSION = 1, MAX = 32 << 20;
@@ -167,6 +167,7 @@ final class Backup {
             if (!f.renameTo(to)) throw new IOException("Cover nicht gespeichert");
         }
         Radio.get().init(c);
+        Discover.init(c);
         Podcasts.get().init(c);
         Playlists.get().init(c);
         Playlists.get().moved(rels);

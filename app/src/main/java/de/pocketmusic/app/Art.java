@@ -84,7 +84,7 @@ final class Art {
 
     static void show(ImageView v, Track t, boolean big) {
         if (t == null) show(v, null, "", R.drawable.ic_note, big);
-        else show(v, t, seed(t), t.live ? R.drawable.ic_radio : t.file == null || Library.isPodcast(t) ? R.drawable.ic_podcast : R.drawable.ic_note, big);
+        else show(v, t, seed(t), t.live ? R.drawable.ic_radio : t.song ? R.drawable.ic_note : t.file == null || Library.isPodcast(t) ? R.drawable.ic_podcast : R.drawable.ic_note, big);
     }
 
     /** Cover von t, bis dahin oder ohne t der Farbverlauf zu seed */

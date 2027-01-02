@@ -19,8 +19,8 @@ android {
         applicationId = "de.pocketmusic.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 1401
-        versionName = "0.14.1"
+        versionCode = 1500
+        versionName = "0.15.0"
         // Zeitstempel aus scripts/publish-apk.sh, daran erkennt die App Updates
         buildConfigField("long", "BUILD_ID", providers.gradleProperty("buildId").getOrElse("0") + "L")
     }

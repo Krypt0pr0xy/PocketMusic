@@ -40,7 +40,7 @@ public final class MainActivity extends BaseActivity {
         scrollScreen(h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 18 ? "Guten Tag" : "Guten Abend");
         action(R.drawable.ic_settings, "Einstellungen", v -> open(SettingsActivity.class));
         wifi = Ui.chip(this, "WLAN-Zugriff", false, v -> open(WifiActivity.class));
-        wide(Ui.strip(this, 8, link("Podcasts", PodcastsActivity.class), link("Radio", RadioActivity.class), link("Lieder ordnen", SortActivity.class),
+        wide(Ui.strip(this, 8, link("Für dich", DiscoverActivity.class), link("Podcasts", PodcastsActivity.class), link("Radio", RadioActivity.class), link("Lieder ordnen", SortActivity.class),
                 link("Wecker", AlarmActivity.class), link("Aufräumen", CleanActivity.class), link("Videos", VideosActivity.class), link("Importieren", ImportActivity.class),
                 link("Downloads", DownloadActivity.class), link("Jahresrückblick", RecapActivity.class), wifi));
         fromPc = add(Ui.button(this, "", true, v -> {
@@ -230,40 +230,7 @@ public final class MainActivity extends BaseActivity {
         shelf(title, x -> openList(key), v);
     }
 
-    /** Überschrift und eine Reihe zum seitlichen Schieben */
-    private void shelf(String title, View.OnClickListener all, List<View> cards) {
-        if (cards.isEmpty()) return;
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(Ui.heading(Ui.text(this, title, 20, Ui.TEXT)), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        TextView more = Ui.plain(Ui.text(this, "Alle", 13, Ui.MUTED));
-        more.setGravity(Gravity.CENTER);
-        more.setPadding(Ui.dp(this, 12), 0, 0, 0);
-        head.addView(more, new LinearLayout.LayoutParams(Ui.WRAP, Ui.MATCH));
-        head.setMinimumHeight(Ui.dp(this, 48));
-        head.setOnClickListener(all);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-        p.topMargin = Ui.dp(this, 8);
-        content.addView(head, p);
-        p = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
-        p.leftMargin = p.rightMargin = -Ui.dp(this, 16);
-        content.addView(Ui.strip(this, 12, cards.toArray(new View[0])), p);
-    }
-
-    private View card(ImageView i, String title, String sub, int dp, View.OnClickListener l) {
-        LinearLayout c = Ui.column(this);
-        int s = Ui.dp(this, dp);
-        c.addView(i, s, s);
-        TextView t = Ui.oneLine(Ui.plain(Ui.text(this, title, 14, Ui.TEXT)));
-        t.setWidth(s);
-        t.setPadding(0, Ui.dp(this, 8), 0, 0);
-        c.addView(t);
-        TextView u = Ui.oneLine(Ui.plain(Ui.text(this, sub, 12, Ui.MUTED)));
-        u.setWidth(s);
-        c.addView(u);
-        c.setOnClickListener(l);
-        return c;
-    }
+    private void shelf(String title, View.OnClickListener all, List<View> cards) { shelf(content, title, all, cards); }
 
     @Override public void onPlayerChanged() { showPc(); }
 

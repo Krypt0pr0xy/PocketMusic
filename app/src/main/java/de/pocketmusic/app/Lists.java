@@ -14,7 +14,7 @@ import java.util.TreeMap;
 
 /**
  * Alle Titellisten mit einem Schlüssel: songs, artist:…, album:…, folder:…, list:… (Playlist), auto:new, auto:top,
- * auto:recent, auto:forgotten, auto:mix, podcasts, radio. App, Android Auto und Sprachsuche benutzen dieselben. Nur im Hauptthread benutzen.
+ * auto:recent, auto:forgotten, auto:mix, podcasts, radio, online (Lieder aus dem Internet mit Herz). App, Android Auto und Sprachsuche benutzen dieselben. Nur im Hauptthread benutzen.
  */
 final class Lists {
     static final String[] SORTS = {"Name", "Interpret", "Neueste zuerst", "Dauer", "Meistgespielt"};
@@ -31,6 +31,7 @@ final class Lists {
             case "songs": return "Alle Titel";
             case "podcasts": return "Geladene Folgen";
             case "radio": return "Radio";
+            case "online": return "Online-Favoriten";
             case "auto": return name.equals("new") ? "Zuletzt hinzugefügt" : name.equals("top") ? "Meistgespielt" : name.equals("mix") ? "Dein Mix" : name.equals("forgotten") ? "Lange nicht gehört" : "Zuletzt gehört";
             case "artist": return name.length() == 0 ? "Unbekannter Interpret" : name;
             case "album": return name.length() == 0 ? "Ohne Album" : name;
@@ -96,6 +97,8 @@ final class Lists {
                 return out;
             case "radio":
                 return Radio.get().stations();
+            case "online":
+                return Discover.likes();
             case "list":
                 Playlists.Playlist p = Playlists.get().find(name);
                 return p == null ? out : Playlists.get().tracks(p);

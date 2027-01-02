@@ -102,6 +102,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         pauseAny();
         changed();
     };
+    private static final int AHEAD_MS = 30000;
+    private final Runnable sync = this::syncNext;
     private final Runnable fader = new Runnable() {
         @Override
         public void run() {
@@ -174,7 +176,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     void removeListener(Listener l) { listeners.remove(l); }
 
     /** Podcast, Hörbuch oder langer Mix: Springen ist dort wichtiger als Zufall und Wiederholen. */
-    static boolean talk(Track t) { return t != null && !t.live && (t.url != null || Library.isPodcast(t) || t.dur >= LONG_SEC); }
+    static boolean talk(Track t) { return t != null && !t.live && !t.song && (t.url != null || Library.isPodcast(t) || t.dur >= LONG_SEC); }
 
     /** Springt um Sekunden vor oder zurück. */
     void skip(int sec) {
@@ -185,14 +187,15 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         seek(skipTo = Math.max(0, Math.min(from + sec, dur() - 1)));
     }
 
-    static boolean canFavor(Track t) { return t != null && (t.url == null || t.live); }
+    static boolean canFavor(Track t) { return t != null && (t.url == null || t.live || t.song); }
 
     /** Lied in den Favoriten oder Sender bei den Lieblingssendern */
-    static boolean isFavorite(Track t) { return t != null && (t.live ? Radio.get().find(t.url) != null : Playlists.get().isFavorite(t.rel)); }
+    static boolean isFavorite(Track t) { return t != null && (t.song ? Discover.liked(t) : t.live ? Radio.get().find(t.url) != null : Playlists.get().isFavorite(t.rel)); }
 
     void toggleFavorite(Track t) {
         if (!canFavor(t)) return;
-        if (!t.live) Playlists.get().toggleFavorite(t.rel);
+        if (t.song) Discover.toggle(t);
+        else if (!t.live) Playlists.get().toggleFavorite(t.rel);
         else if (isFavorite(t)) Radio.get().remove(t);
         else Radio.get().add(t);
         changed();
@@ -657,11 +660,26 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         return repeat == ALL && order.size() > 1 ? order.get(0) : null;
     }
 
+    private static boolean stream(Track t) { return t.url != null && !t.song; }
+
     /** Hält den vorbereiteten Titel passend zur Warteschlange. */
     private void syncNext() {
         Track n = prepared && video == null ? peek() : null;
-        if (n != null && (n.url != null || current().url != null)) n = null;
+        if (n != null && (stream(n) || stream(current()))) n = null;
+        Ui.MAIN.removeCallbacks(sync);
+        if (n != null && n.song && !playing) { // in der Pause bliebe die Verbindung nicht offen
+            dropNext();
+            return;
+        }
         if (n == null ? nextOf == null : n.equals(nextOf)) return;
+        if (n != null && n.song) { // erst kurz vorher verbinden, sonst bricht die Leitung beim Warten ab
+            long left = (long) ((mp.getDuration() - mp.getCurrentPosition()) / speed) - AHEAD_MS;
+            if (left > 0) {
+                dropNext();
+                Ui.MAIN.postDelayed(sync, left + 200);
+                return;
+            }
+        }
         dropNext();
         if (n == null) return;
         nextOf = n;
@@ -751,9 +769,10 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     /** Zählt einen Titel nach 30 Sekunden oder der Hälfte als gehört. */
     private void count() {
         Track t = current();
-        if (counted || t == null || t.url != null || t.rel.startsWith("party/") || !prepared || pos() < Math.min(30, dur() / 2)) return;
+        if (counted || t == null || stream(t) || t.rel.startsWith("party/") || !prepared || pos() < Math.min(30, dur() / 2)) return;
         counted = true;
-        Stats.played(t.rel);
+        if (t.song) Discover.heard(t);
+        else Stats.played(t.rel);
     }
 
     private void release() {
@@ -828,8 +847,9 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         release();
         startMs = 0;
         if (t != null) Ui.toast(ctx, "„" + t.display() + "“ lässt sich nicht abspielen." + (t.url == null ? "" : " Besteht eine Internetverbindung?"));
-        if (t != null && t.url != null) playing = false;
+        if (t != null && t.url != null && (!t.song || failures >= 2)) playing = false; // ohne Internet nicht die ganze Liste durchgehen
         if (!playing) {
+            failures = 0;
             changed();
             return;
         }
@@ -1018,6 +1038,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
 
     private void saveQueue() {
         metaKey = null;
+        Discover.queued(order);
         queue.edit().putString("base", join(base)).putString("order", join(order)).apply();
         savePosition();
     }
@@ -1062,6 +1083,6 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     }
 
     private static Track find(String rel) {
-        return rel.startsWith("http") ? Radio.get().find(rel) : Library.get().byRel(rel);
+        return Audius.own(rel) ? Discover.find(rel) : rel.startsWith("http") ? Radio.get().find(rel) : Library.get().byRel(rel);
     }
 }

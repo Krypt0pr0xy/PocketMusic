@@ -111,6 +111,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".SortActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
+        <activity android:name=".DiscoverActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
+        <activity android:name=".StyleActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".CleanActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".RecapActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <activity android:name=".AlarmActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />

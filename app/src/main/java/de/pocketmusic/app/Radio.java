@@ -72,11 +72,16 @@ final class Radio {
     }
 
     /** Nicht im Hauptthread */
-    static List<Track> search(String text) throws IOException {
+    static List<Track> search(String text) throws IOException { return find("name", text); }
+
+    /** Sender mit diesem Schlagwort. Nicht im Hauptthread */
+    static List<Track> tag(String tag) throws IOException { return find("tagExact=true&tag", tag); }
+
+    private static List<Track> find(String by, String text) throws IOException {
         IOException last = null;
         for (String s : SERVERS) {
             try {
-                return parse(Json.text(Downloader.open("https://" + s + ".api.radio-browser.info/json/stations/search?limit=60&hidebroken=true&order=clickcount&reverse=true&name="
+                return parse(Json.text(Downloader.open("https://" + s + ".api.radio-browser.info/json/stations/search?limit=60&hidebroken=true&order=clickcount&reverse=true&" + by + "="
                         + Uri.encode(text)).getInputStream(), 4 << 20));
             } catch (IOException e) {
                 last = e;

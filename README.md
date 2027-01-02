@@ -28,6 +28,7 @@ Neue Versionen zeigt die App selbst an. Die Windows-Version ist neu und noch nic
 - **Überall steuern:** Handy im WLAN vom Browser aus befüllen und bedienen, auch ein altes Galaxy S3.
 - **Gemeinsam hören ohne Internet:** eine Runde starten, alle geben Lieder dazu und stimmen ab. Im „Orchester“ werden mehrere Handys zu einer Anlage.
 - **Automatisch aufräumen:** Lieder nach Interpret und Album sortieren, Cover holen, Doppelte finden.
+- **Für dich:** 31 Stile von Synthwave bis Klassik wählen, dazu passende Lieder (von [Audius](https://audius.co)) und Radiosender hören. Mit jedem Herz passen die Vorschläge besser.
 - **Podcasts und Radio:** suchen, abonnieren, laden, aufnehmen.
 - **Freie Musik:** direkt suchen und laden, oder einen Link einfügen.
 - **Abgleich mit dem PC:** Musik in beide Richtungen übertragen und an derselben Stelle weiterhören.
@@ -38,6 +39,7 @@ Neue Versionen zeigt die App selbst an. Die Windows-Version ist neu und noch nic
 | Freie Musik suchen, Links laden | ✓ | ✓ |
 | Abgleich Handy ↔ PC | ✓ | ✓ |
 | Fünf Designs, hell und dunkel | ✓ | ✓ |
+| „Für dich“ mit Stilen und Empfehlungen | ✓ | |
 | Playlists, Podcasts, Radio | ✓ | |
 | Gemeinsam hören, Orchester | ✓ | |
 | Lieder sortieren, Aufräumen, Import | ✓ | |
@@ -50,6 +52,8 @@ Neue Versionen zeigt die App selbst an. Die Windows-Version ist neu und noch nic
 2. „WLAN-Zugriff“ einschalten, die angezeigte Adresse am PC im Browser öffnen und die PIN eingeben.
 3. Musik und Videos hochladen, abspielen und steuern.
 4. Unter „Suche“ Podcasts (z. B. Maloney), Radio und freie Musik finden; der Pfeil neben einer Podcast-Folge lädt sie. Oder unter „Downloads“ einen Link einfügen, auch zu einem Audiobeitrag auf srf.ch (z. B. Maloney). Geht auch über „Teilen“ im Browser.
+
+**Für dich:** Auf „Start“ oder in der Suche öffnen und Lieblingsstile wählen. Das Herz merkt Lieder, langes Drücken zeigt mehr vom Künstler oder blendet ihn aus. Die Lieder laufen nur mit Internet und lassen sich nicht laden.
 
 **Gemeinsam hören, ohne Internet:** Alle gehen ins selbe WLAN oder in den Hotspot eines Handys. Einer tippt auf „Gemeinsam hören“ und „Runde starten“, die anderen suchen die Runde in der App oder scannen den QR-Code (geht auch ohne App im Browser). Gäste können Lieder dazugeben, auch vom eigenen Handy.
 

@@ -33,6 +33,7 @@ public final class App extends Application {
         Library.get().init(this);
         Radio.get().init(this);
         Podcasts.get().init(this);
+        Discover.init(this);
         Effects.init(this);
         Playlists.get().init(this);
         VideoStore.init(this);

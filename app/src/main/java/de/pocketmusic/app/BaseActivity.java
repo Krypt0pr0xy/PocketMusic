@@ -300,6 +300,41 @@ abstract class BaseActivity extends Activity implements Player.Listener, Library
         return v;
     }
 
+    /** Überschrift und eine Reihe zum seitlichen Schieben; all = „Alle“ oder null */
+    protected void shelf(LinearLayout to, String title, View.OnClickListener all, List<View> cards) {
+        if (cards.isEmpty()) return;
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.heading(Ui.text(this, title, 20, Ui.TEXT)), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
+        TextView more = Ui.plain(Ui.text(this, all == null ? "" : "Alle", 13, Ui.MUTED));
+        more.setGravity(Gravity.CENTER);
+        more.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        head.addView(more, new LinearLayout.LayoutParams(Ui.WRAP, Ui.MATCH));
+        head.setMinimumHeight(Ui.dp(this, 48));
+        if (all != null) head.setOnClickListener(all);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+        p.topMargin = Ui.dp(this, 8);
+        to.addView(head, p);
+        p = new LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP);
+        p.leftMargin = p.rightMargin = -Ui.dp(this, 16);
+        to.addView(Ui.strip(this, 12, cards.toArray(new View[0])), p);
+    }
+
+    protected View card(ImageView i, String title, String sub, int dp, View.OnClickListener l) {
+        LinearLayout c = Ui.column(this);
+        int s = Ui.dp(this, dp);
+        c.addView(i, s, s);
+        TextView t = Ui.oneLine(Ui.plain(Ui.text(this, title, 14, Ui.TEXT)));
+        t.setWidth(s);
+        t.setPadding(0, Ui.dp(this, 8), 0, 0);
+        c.addView(t);
+        TextView u = Ui.oneLine(Ui.plain(Ui.text(this, sub, 12, Ui.MUTED)));
+        u.setWidth(s);
+        c.addView(u);
+        c.setOnClickListener(l);
+        return c;
+    }
+
     /** Nimmt den restlichen Platz ein. */
     protected <V extends View> V fill(V v) {
         root.addView(v, new LinearLayout.LayoutParams(Ui.MATCH, 0, 1));

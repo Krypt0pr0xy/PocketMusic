@@ -293,6 +293,7 @@ public final class NowPlayingActivity extends BaseActivity {
         final List<String> names = new ArrayList<>(Arrays.asList("Gemeinsam hören", "Einschlaf-Timer", "Titel überblenden", "Equalizer"));
         if (Player.canSpeed()) names.add("Geschwindigkeit");
         if (t != null) names.add("Teilen");
+        if (t != null && t.song) names.addAll(Arrays.asList("Mehr von diesem Künstler", "Künstler nicht mehr vorschlagen"));
         if (file) names.addAll(Arrays.asList("Ähnliche Lieder spielen", "Songtext", "Zu Playlist hinzufügen", "Angaben und Cover bearbeiten", "Titel löschen"));
         new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, i) -> {
             switch (names.get(i)) {
@@ -302,6 +303,11 @@ public final class NowPlayingActivity extends BaseActivity {
                 case "Equalizer": startActivity(new Intent(this, EqualizerActivity.class)); break;
                 case "Geschwindigkeit": speedDialog(); break;
                 case "Teilen": Share.tracks(this, Collections.singletonList(t)); break;
+                case "Mehr von diesem Künstler": StyleActivity.artist(this, t); break;
+                case "Künstler nicht mehr vorschlagen":
+                    Discover.block(t);
+                    Player.get().next();
+                    break;
                 case "Ähnliche Lieder spielen": Lists.playSimilar(this, t); break;
                 case "Songtext": startActivity(new Intent(this, LyricsActivity.class)); break;
                 case "Zu Playlist hinzufügen": Dialogs.addToPlaylist(this, Collections.singletonList(t), () -> { }); break;

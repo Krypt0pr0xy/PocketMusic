@@ -23,15 +23,15 @@ import java.util.List;
 
 /** Eine Suche für alles: eigene Musik, Podcasts, Radio und freie Werke im Internet Archive. Ohne Suchwort zeigt sie die Bereiche. */
 public final class SearchActivity extends BaseActivity {
-    private static final int OWN = 0, PODCASTS = 1, RADIO = 2, FREE = 3, VIDEOS = 4;
-    private static final String[] NAMES = {"Meine Musik", "Podcasts", "Radio", "Freie Musik", "Freie Videos"};
+    private static final int OWN = 0, ONLINE = 1, PODCASTS = 2, RADIO = 3, FREE = 4, VIDEOS = 5;
+    private static final String[] NAMES = {"Meine Musik", "Online-Lieder", "Podcasts", "Radio", "Freie Musik", "Freie Videos"};
 
     private static final class Result {
         final String title, sub;
         final Track image;
         final int icon;
         final Runnable open;
-        /** Nur bei Radiosendern, für das Herz */
+        /** Nur bei Sendern und Online-Liedern, für das Herz */
         Track station;
 
         Result(String title, String sub, Track image, int icon, Runnable open) {
@@ -125,6 +125,7 @@ public final class SearchActivity extends BaseActivity {
     private LinearLayout areas() {
         LinearLayout l = Ui.column(this);
         l.addView(Ui.section(this, "Alles durchsuchen"));
+        area(l, "Für dich", R.drawable.ic_magic, v -> open(DiscoverActivity.class), "Online-Lieder", R.drawable.ic_note, v -> choose(ONLINE));
         area(l, "Podcasts", R.drawable.ic_podcast, v -> open(PodcastsActivity.class), "Radio", R.drawable.ic_radio, v -> open(RadioActivity.class));
         area(l, "Freie Musik", R.drawable.ic_note, v -> choose(FREE), "Freie Videos", R.drawable.ic_video, v -> choose(VIDEOS));
         area(l, "Link laden", R.drawable.ic_download, v -> open(DownloadActivity.class), "Musik auf dem Handy", R.drawable.ic_folder, v -> open(PhoneMusicActivity.class));
@@ -172,12 +173,12 @@ public final class SearchActivity extends BaseActivity {
         netList.setVisibility(kind == OWN ? View.GONE : View.VISIBLE);
         if (kind == OWN) {
             tracks.set(q.isEmpty() ? new ArrayList<>() : Lists.search(q));
-            info.setText(own.items.isEmpty() && !q.isEmpty() ? "Nichts in deiner Musik. Oben gibt es Podcasts, Radio und freie Musik." : "");
+            info.setText(own.items.isEmpty() && !q.isEmpty() ? "Nichts in deiner Musik. Oben gibt es Online-Lieder, Podcasts, Radio und freie Musik." : "");
         } else if (q.isEmpty()) {
             request++;
             searched = "";
             net.set(new ArrayList<>());
-            info.setText(kind == PODCASTS ? "Name einer Sendung eingeben, zum Beispiel Maloney." : kind == RADIO ? "Name eines Senders eingeben, zum Beispiel SRF 3."
+            info.setText(kind == ONLINE ? "Titel, Künstler oder Stil eingeben. Findet Lieder, die Künstler bei Audius veröffentlicht haben." : kind == PODCASTS ? "Name einer Sendung eingeben, zum Beispiel Maloney." : kind == RADIO ? "Name eines Senders eingeben, zum Beispiel SRF 3."
                     : "Durchsucht das Internet Archive nach Werken mit freier Lizenz. Bekannte Chart-Musik ist dort nicht dabei.");
         }
         info.setVisibility(info.length() == 0 ? View.GONE : View.VISIBLE);
@@ -222,10 +223,10 @@ public final class SearchActivity extends BaseActivity {
         if (what == PODCASTS) {
             for (final Podcasts.Podcast p : Podcasts.search(q))
                 l.add(new Result(p.title, "Podcast", p.cover(), R.drawable.ic_podcast, () -> startActivity(PodcastActivity.intent(this, p))));
-        } else if (what == RADIO) {
-            final List<Track> found = Radio.search(q);
+        } else if (what == RADIO || what == ONLINE) {
+            final List<Track> found = what == RADIO ? Radio.search(q) : Audius.search(q);
             for (final Track t : found) {
-                Result r = new Result(t.name, t.artist, t, R.drawable.ic_radio, () -> {
+                Result r = new Result(t.name, t.artist, t, what == RADIO ? R.drawable.ic_radio : R.drawable.ic_note, () -> {
                     Player.get().playList(found, found.indexOf(t));
                     NowPlayingActivity.open(this);
                 });

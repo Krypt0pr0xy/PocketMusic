@@ -53,6 +53,10 @@ final class Library {
         /** Adresse bei Radio und Podcasts, sonst null. live = Sender ohne Anfang und Ende */
         final String url;
         final boolean live;
+        /** Lied aus dem Internet (Audius), also kein Podcast */
+        final boolean song;
+        /** Nur bei Liedern aus dem Internet: Kennung des Künstlers und Seite zum Teilen */
+        String artistId = "", web = "";
         /** Aufgelöste Adresse, wenn url nur eine Seite nennt (SRF) */
         volatile String stream;
         volatile String title = "", artist = "", album = "";
@@ -70,13 +74,14 @@ final class Library {
             modified = file.lastModified();
             id = hash(rel);
             url = null;
-            live = false;
+            live = song = false;
         }
 
         /** Wird direkt aus dem Internet abgespielt */
         Track(String url, String title, String artist, int dur, boolean live) {
             rel = this.url = url;
             this.live = live;
+            song = Audius.own(url);
             this.title = name = title;
             this.artist = artist;
             this.dur = dur;

@@ -337,6 +337,85 @@ public class AppTest {
         p.pause();
     }
 
+    private static String online(String id, String artist, String more) {
+        return "{\"id\":\"" + id + "\",\"title\":\"Lied " + id + "\",\"duration\":200,\"genre\":\"Techno\",\"user\":{\"id\":\"" + artist + "\",\"name\":\"K " + artist + "\"}" + more + "}";
+    }
+
+    /** Lieder aus dem Internet: lesen, Herz, Warteschlange, Überblenden, Empfehlungen */
+    @Test
+    public void onlineSongs() throws Exception {
+        List<Library.Track> l = Audius.parse("{\"data\":[" + online("a", "1", ",\"play_count\":5,\"tags\":\"Dark Synth,x\",\"permalink\":\"/k/a\",\"artwork\":{\"480x480\":\"https://i/a.jpg\"}") + ","
+                + online("b", "2", ",\"play_count\":9,\"tags\":\"darksynth\",\"artwork\":null") + "," + online("c", "3", ",\"tags\":null") + ","
+                + online("d", "4", ",\"tags\":\"darksynth\",\"is_stream_gated\":true") + "," + online("e", "5", ",\"tags\":\"darksynth\",\"is_unlisted\":true") + "]}", "darksynth");
+        assertEquals("nur passende, die meistgehörten zuerst", 2, l.size());
+        Library.Track b = l.get(0), a = l.get(1);
+        assertEquals("Lied b", b.title);
+        assertEquals("https://i/a.jpg", a.image);
+        assertEquals("https://audius.co/k/a", a.web);
+        assertTrue(a.song && !a.live && !Player.talk(a) && Player.canFavor(a));
+        for (Discover.Style s : Discover.STYLES) assertSame(s, Discover.match(s.name));
+        assertEquals("Techno", Discover.match("Melodic Techno").name);
+        assertNull(Discover.match("Hörspiel"));
+
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(60000, 0));
+        Player p = Player.get();
+        p.playList(Arrays.asList(a, b), 0);
+        assertFalse(Player.isFavorite(a));
+        p.toggleFavorite(a);
+        assertTrue(Player.isFavorite(a));
+        seconds(53);
+        assertEquals(a, p.current());
+        seconds(3);
+        assertEquals("blendet über", b, p.current());
+        assertTrue(p.fading != null);
+        p.pause();
+        Discover.init(RuntimeEnvironment.getApplication()); // gespeichert
+        assertEquals(Arrays.asList(a), Discover.likes());
+        assertEquals("1", Discover.likes().get(0).artistId);
+        assertEquals("Warteschlange bleibt", b, Discover.find(b.url));
+        Discover.Plan plan = new Discover.Plan(0);
+        assertEquals("Techno", plan.styles.get(0).name);
+        assertEquals(a, plan.seeds.get(0));
+        assertTrue("schon gehört", plan.known.contains(a));
+        Discover.block(a);
+        assertEquals(Arrays.asList(b), Discover.fresh(l, new Discover.Plan(0).blocked, plan.known, new Random(1)));
+        suffix = "-Favoriten";
+        shot(StyleActivity.class);
+        suffix = "";
+        NowPlayingActivity n = build(NowPlayingActivity.class).setup().get();
+        assertEquals(View.VISIBLE, labelled(n.root, "Zu den Favoriten").getVisibility());
+
+        if (!LIVE) return;
+        Discover.choose(new java.util.HashSet<>(Arrays.asList("Synthwave", "Darksynth", "Cyberpunk")));
+        for (Discover.Style s : Discover.STYLES) {
+            int songs = Discover.songs(s).size(), stations = Discover.stations(s).size();
+            System.out.println("STIL " + s.name + " " + songs + " " + stations);
+            assertTrue(s.name, songs >= 15 && stations >= 3);
+        }
+        for (String q : new String[]{"w360dp-h616dp-port-xhdpi", "w616dp-h336dp-land-xhdpi"}) {
+            RuntimeEnvironment.setQualifiers(q);
+            suffix = q.contains("land") ? "-quer" : "";
+            DiscoverActivity d = build(DiscoverActivity.class).setup().get();
+            until(() -> labelled(d.root, "geladen") != null);
+            for (int i = 0; i < 40; i++) settle();
+            save(d);
+            View scroll = d.root;
+            while (!(scroll instanceof android.widget.ScrollView)) scroll = (View) scroll.getParent();
+            scroll.scrollTo(0, 1000);
+            suffix += "-unten";
+            save(d);
+            suffix = q.contains("land") ? "-quer" : "";
+            StyleActivity s = build(StyleActivity.class, new android.content.Intent().putExtra("style", "Darksynth")).setup().get();
+            for (int i = 0; i < 40; i++) settle();
+            save(s);
+        }
+        suffix = "";
+        assertFalse(Audius.search("synthwave").isEmpty());
+        java.net.HttpURLConnection c = Downloader.open(Discover.songs(Discover.style("Darksynth")).get(0).url);
+        assertEquals("audio/mpeg", c.getContentType());
+        c.disconnect();
+    }
+
     private static View labelled(View v, String label) {
         if (label.equals(String.valueOf(v.getContentDescription()))) return v;
         if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
@@ -641,7 +720,7 @@ public class AppTest {
             call("PUT", "/api/upload?name=" + n, WebServer.get().pin(), new byte[1000]);
         Player.get().playList(Library.get().list(false), 0);
         for (Class<? extends Activity> c : Arrays.asList(MainActivity.class, MusicActivity.class, NowPlayingActivity.class, PlaylistActivity.class, GroupActivity.class,
-                QueueActivity.class, SearchActivity.class, PodcastsActivity.class, PodcastActivity.class, RadioActivity.class, DownloadActivity.class, SortActivity.class, CleanActivity.class,
+                QueueActivity.class, SearchActivity.class, PodcastsActivity.class, PodcastActivity.class, RadioActivity.class, DiscoverActivity.class, StyleActivity.class, DownloadActivity.class, SortActivity.class, CleanActivity.class,
                 LyricsActivity.class, EqualizerActivity.class, SettingsActivity.class, ImportActivity.class, PhoneMusicActivity.class, WifiActivity.class,
                 VideosActivity.class, PartyActivity.class, PartyAddActivity.class, GuestActivity.class, AlarmActivity.class, RecapActivity.class)) {
             RuntimeEnvironment.setQualifiers("w360dp-h616dp-port-xhdpi");

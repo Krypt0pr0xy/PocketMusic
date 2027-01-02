@@ -82,6 +82,7 @@ public final class CarService extends MediaBrowserService implements Library.Lis
             case LISTS:
                 for (Playlists.Playlist p : Playlists.get().all()) add(l, "list:" + p.name);
                 for (String k : Lists.AUTO) add(l, k);
+                add(l, "online");
                 return l;
             default:
         }
