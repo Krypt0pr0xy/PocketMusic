@@ -13,12 +13,12 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Internetradio: gemerkte Sender und Suche */
+/** Internetradio: Lieblingssender und Suche. Das Herz nimmt einen Sender auf oder heraus. */
 public final class RadioActivity extends BaseActivity {
     private EditText field;
     private TextView info;
     private RowAdapter<Track> adapter;
-    /** null = die gemerkten Sender werden gezeigt */
+    /** null = die Lieblingssender werden gezeigt */
     private List<Track> hits;
     private int request;
 
@@ -34,7 +34,7 @@ public final class RadioActivity extends BaseActivity {
             search();
             return true;
         });
-        add(Ui.row(this, Ui.button(this, "Suchen", true, v -> search()), Ui.button(this, "Meine Sender", false, v -> {
+        add(Ui.row(this, Ui.button(this, "Suchen", true, v -> search()), Ui.button(this, "Favoriten", false, v -> {
             request++;
             hits = null;
             field.setText("");
@@ -48,10 +48,12 @@ public final class RadioActivity extends BaseActivity {
                 h.title.setText(t.name);
                 Art.show(h.image, t, false);
                 h.title.setTextColor(t.equals(Player.get().current()) ? Ui.ACCENT : Ui.TEXT);
-                h.sub.setText((hits != null && Radio.get().find(t.url) != null ? "Gemerkt  ·  " : "") + t.artist);
+                h.sub.setText(t.artist);
+                h.sub.setVisibility(t.artist.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+                h.heart(Player.isFavorite(t));
             }
         };
-        adapter.more = this::menu;
+        adapter.more = t -> Player.get().toggleFavorite(t);
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> {
             Track t = adapter.items.get(i);
@@ -65,14 +67,18 @@ public final class RadioActivity extends BaseActivity {
     }
 
     private void menu(final Track t) {
-        final boolean known = Radio.get().find(t.url) != null;
-        new AlertDialog.Builder(this).setTitle(t.name).setItems(new String[]{known ? "Nicht mehr merken" : "Sender merken", Recorder.get().station() == null ? "Aufnehmen" : "Aufnahme beenden", "Aufnahmen anzeigen"}, (d, n) -> {
+        final boolean known = Player.isFavorite(t);
+        List<String> l = new ArrayList<>(java.util.Arrays.asList(known ? "Aus den Favoriten entfernen" : "Zu den Favoriten",
+                Recorder.get().station() == null ? "Aufnehmen" : "Aufnahme beenden", "Aufnahmen anzeigen"));
+        if (known) l.add("An den Anfang der Favoriten");
+        new AlertDialog.Builder(this).setTitle(t.name).setItems(l.toArray(new String[0]), (d, n) -> {
+            if (n == 0) Player.get().toggleFavorite(t);
             if (n == 1) Recorder.get().toggle(t);
             if (n == 2) openList("folder:" + Recorder.DIR);
-            if (n > 0) return;
-            if (known) Radio.get().remove(t);
-            else Radio.get().add(t);
-            onPlayerChanged();
+            if (n == 3) {
+                Radio.get().first(t);
+                onPlayerChanged();
+            }
         }).show();
     }
 
@@ -81,9 +87,9 @@ public final class RadioActivity extends BaseActivity {
         adapter.set(hits == null ? Radio.get().stations() : hits);
         Track t = Player.get().current();
         String now = t != null && t.live && Player.get().isPlaying() ? "Läuft: " + t.name + ". Antippen hält an.\n" : "";
-        if (Recorder.get().station() != null) now = "● Nimmt auf: " + Recorder.get().station().name + ". Beenden über ⋮.\n" + now;
-        info.setText(now + (hits != null ? hits.isEmpty() ? "Nichts gefunden." : "Antippen spielt, über ⋮ merkst du den Sender."
-                : adapter.items.isEmpty() ? "Noch keine Sender gemerkt. Suche nach einem Namen, zum Beispiel SRF 3." : "Meine Sender"));
+        if (Recorder.get().station() != null) now = "● Nimmt auf: " + Recorder.get().station().name + ". Lange drücken zum Beenden.\n" + now;
+        info.setText(now + (hits != null ? hits.isEmpty() ? "Nichts gefunden." : "Antippen spielt, das Herz nimmt den Sender in die Favoriten auf."
+                : adapter.items.isEmpty() ? "Noch keine Lieblingssender. Suche nach einem Namen, zum Beispiel SRF 3, und tippe auf das Herz." : "Deine Favoriten. Lange drücken für mehr."));
     }
 
     private void search() {

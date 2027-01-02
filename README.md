@@ -59,7 +59,7 @@ Der Gastgeber kann die Gäste abstimmen lassen, was als Nächstes kommt, und im 
 
 **Lieder sortieren:** Bibliothek → Sternsymbol. Fasst alle Lieder eines Interpreten zusammen, auch bei Namen wie „acdcVEVO“, holt Alben und Cover und legt die Dateien in Ordner.
 
-**Außerdem auf „Start“ (oben schieben):** Aufräumen (doppelte Lieder, große Dateien), Wecker mit Musik oder Radio und der Jahresrückblick. In den Einstellungen: gleiche Lautstärke und Sicherung für ein neues Handy. Radio aufnehmen: roter Punkt bei „Läuft gerade“.
+**Außerdem auf „Start“ (oben schieben):** Aufräumen (doppelte Lieder, große Dateien), Wecker mit Musik oder Radio und der Jahresrückblick. In den Einstellungen: gleiche Lautstärke und Sicherung für ein neues Handy. Radio: Das Herz merkt einen Sender als Favoriten, der rote Punkt bei „Läuft gerade“ nimmt auf.
 
 **Mit dem PC abgleichen:** Am Handy „WLAN-Zugriff“ einschalten, in der PC-Version unter „Mit dem Handy abgleichen“ Adresse und PIN eingeben. Danach lässt sich ein Lied auch auf dem anderen Gerät an derselben Stelle weiterhören.
 

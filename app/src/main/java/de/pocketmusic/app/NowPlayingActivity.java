@@ -106,8 +106,7 @@ public final class NowPlayingActivity extends BaseActivity {
         line.setPadding(0, s, 0, 0);
         line.addView(names, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
         favorite = Ui.iconButton(this, R.drawable.ic_favorite_border, "Favorit", Ui.TEXT, v -> {
-            if (p.current() != null && p.current().url == null) Playlists.get().toggleFavorite(p.current().rel);
-            onPlayerChanged();
+            p.toggleFavorite(p.current());
             v.setScaleX(0.6f);
             v.setScaleY(0.6f);
             v.animate().scaleX(1).scaleY(1).setDuration(220).start();
@@ -259,8 +258,8 @@ public final class NowPlayingActivity extends BaseActivity {
             repeat.setImageDrawable(Ui.icon(this, rec ? R.drawable.ic_stop : R.drawable.ic_record, Theme.current(this).bad));
             repeat.setContentDescription(rec ? "Aufnahme beenden" : "Radio aufnehmen");
         }
-        boolean liked = t != null && Playlists.get().isFavorite(t.rel);
-        favorite.setVisibility(t != null && t.url != null ? View.INVISIBLE : View.VISIBLE);
+        boolean liked = Player.isFavorite(t);
+        favorite.setVisibility(t == null || Player.canFavor(t) ? View.VISIBLE : View.INVISIBLE);
         favorite.setImageDrawable(Ui.icon(this, liked ? R.drawable.ic_favorite : R.drawable.ic_favorite_border, liked ? Ui.ACCENT : Ui.TEXT));
         favorite.setContentDescription(liked ? "Aus den Favoriten entfernen" : "Zu den Favoriten");
         updatePosition();

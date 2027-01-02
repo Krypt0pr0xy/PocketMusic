@@ -185,6 +185,19 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         seek(skipTo = Math.max(0, Math.min(from + sec, dur() - 1)));
     }
 
+    static boolean canFavor(Track t) { return t != null && (t.url == null || t.live); }
+
+    /** Lied in den Favoriten oder Sender bei den Lieblingssendern */
+    static boolean isFavorite(Track t) { return t != null && (t.live ? Radio.get().find(t.url) != null : Playlists.get().isFavorite(t.rel)); }
+
+    void toggleFavorite(Track t) {
+        if (!canFavor(t)) return;
+        if (!t.live) Playlists.get().toggleFavorite(t.rel);
+        else if (isFavorite(t)) Radio.get().remove(t);
+        else Radio.get().add(t);
+        changed();
+    }
+
     /** Lautstärke gemessen oder Ausgleich umgeschaltet */
     void loudnessChanged() {
         gain = Loudness.factor(current());
@@ -915,10 +928,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 else if (a.equals("ahead")) skip(30);
                 else if (a.equals("shuffle")) toggleShuffle();
                 else if (a.equals("repeat")) toggleRepeat();
-                else if (a.equals("favorite") && current() != null && current().url == null) {
-                    Playlists.get().toggleFavorite(current().rel);
-                    changed();
-                }
+                else if (a.equals("favorite")) toggleFavorite(current());
             }
         }, Ui.MAIN);
         session.setSessionActivity(PendingIntent.getActivity(ctx, 1, new Intent(ctx, NowPlayingActivity.class),
@@ -946,8 +956,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         } else if (video == null && t != null) {
             b.addCustomAction("shuffle", shuffle ? "Zufall aus" : "Zufall an", shuffle ? R.drawable.ic_shuffle_on : R.drawable.ic_shuffle);
             b.addCustomAction("repeat", REPEAT[repeat], repeat == ONE ? R.drawable.ic_repeat_one : repeat == ALL ? R.drawable.ic_repeat_on : R.drawable.ic_repeat);
-            if (t.url == null) {
-                boolean fav = Playlists.get().isFavorite(t.rel);
+            if (canFavor(t)) {
+                boolean fav = isFavorite(t);
                 b.addCustomAction("favorite", "Favorit", fav ? R.drawable.ic_favorite : R.drawable.ic_favorite_border);
             }
         }

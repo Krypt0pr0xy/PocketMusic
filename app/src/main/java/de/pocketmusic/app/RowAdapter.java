@@ -27,6 +27,11 @@ abstract class RowAdapter<T> extends BaseAdapter {
         private View handle;
         private int moreIcon;
 
+        /** Herz auf der Taste */
+        void heart(boolean on) {
+            icon(on ? R.drawable.ic_favorite : R.drawable.ic_favorite_border, on ? "Aus den Favoriten entfernen" : "Zu den Favoriten", on ? Ui.ACCENT : Ui.MUTED);
+        }
+
         /** Anderes Symbol auf der Taste */
         void icon(int res, String label, int color) {
             if (moreIcon == res * 31 + color) return;

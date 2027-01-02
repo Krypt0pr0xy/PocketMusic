@@ -31,6 +31,8 @@ public final class SearchActivity extends BaseActivity {
         final Track image;
         final int icon;
         final Runnable open;
+        /** Nur bei Radiosendern, für das Herz */
+        Track station;
 
         Result(String title, String sub, Track image, int icon, Runnable open) {
             this.title = title;
@@ -90,8 +92,11 @@ public final class SearchActivity extends BaseActivity {
                 h.sub.setText(r.sub);
                 h.sub.setVisibility(r.sub.isEmpty() ? View.GONE : View.VISIBLE);
                 Art.show(h.image, r.image, r.title, r.icon, false);
+                h.more.setVisibility(r.station == null ? View.GONE : View.VISIBLE);
+                if (r.station != null) h.heart(Player.isFavorite(r.station));
             }
         };
+        net.more = r -> Player.get().toggleFavorite(r.station);
         netList.setAdapter(net);
         netList.setOnItemClickListener((p, v, i, id) -> net.items.get(i).open.run());
         field.addTextChangedListener(new TextWatcher() {
@@ -154,7 +159,11 @@ public final class SearchActivity extends BaseActivity {
     }
 
     @Override public void onLibraryChanged() { show(); }
-    @Override public void onPlayerChanged() { own.notifyDataSetChanged(); }
+    @Override
+    public void onPlayerChanged() {
+        own.notifyDataSetChanged();
+        net.notifyDataSetChanged();
+    }
 
     private void show() {
         String q = text();
@@ -215,10 +224,14 @@ public final class SearchActivity extends BaseActivity {
                 l.add(new Result(p.title, "Podcast", p.cover(), R.drawable.ic_podcast, () -> startActivity(PodcastActivity.intent(this, p))));
         } else if (what == RADIO) {
             final List<Track> found = Radio.search(q);
-            for (final Track t : found) l.add(new Result(t.name, t.artist, t, R.drawable.ic_radio, () -> {
-                Player.get().playList(found, found.indexOf(t));
-                NowPlayingActivity.open(this);
-            }));
+            for (final Track t : found) {
+                Result r = new Result(t.name, t.artist, t, R.drawable.ic_radio, () -> {
+                    Player.get().playList(found, found.indexOf(t));
+                    NowPlayingActivity.open(this);
+                });
+                r.station = t;
+                l.add(r);
+            }
         } else {
             for (final Archive.Hit t : Archive.search(q, what == VIDEOS))
                 l.add(new Result(t.title, t.creator.length() == 0 ? t.license : t.creator + "  ·  " + t.license, null, what == VIDEOS ? R.drawable.ic_video : R.drawable.ic_note,

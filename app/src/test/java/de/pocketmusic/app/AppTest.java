@@ -307,6 +307,45 @@ public class AppTest {
         p.toggleRepeat();
     }
 
+    /** Herz bei Sendern: in der Liste, bei „Läuft gerade“ und über die Fernbedienung */
+    @Test
+    public void radioFavorites() throws Exception {
+        List<Library.Track> l = Radio.parse("[{\"name\":\"Nacht FM\",\"url_resolved\":\"http://a.b/n\",\"country\":\"CH\"},{\"name\":\"Tag FM\",\"url_resolved\":\"http://a.b/t\"}]");
+        for (Library.Track t : Radio.get().stations()) Radio.get().remove(t);
+        Player p = Player.get();
+        p.playList(l, 0);
+        NowPlayingActivity n = build(NowPlayingActivity.class).setup().get();
+        View heart = labelled(n.root, "Zu den Favoriten");
+        assertEquals(View.VISIBLE, heart.getVisibility());
+        heart.performClick();
+        assertEquals("Aus den Favoriten entfernen", heart.getContentDescription());
+        assertTrue(Player.isFavorite(l.get(0)));
+        p.toggleFavorite(l.get(1));
+        Radio.get().first(l.get(1));
+        Radio.get().init(RuntimeEnvironment.getApplication()); // gespeichert
+        assertEquals(Arrays.asList(l.get(1), l.get(0)), Radio.get().stations());
+        assertFalse("Lieder bleiben getrennt", Playlists.get().isFavorite(l.get(0).rel));
+        RadioActivity r = build(RadioActivity.class).setup().get();
+        settle();
+        suffix = "-Favoriten";
+        save(r);
+        suffix = "";
+        labelled(r.root, "Aus den Favoriten entfernen").performClick();
+        assertEquals(Arrays.asList(l.get(0)), Radio.get().stations());
+        p.toggleFavorite(l.get(0));
+        assertTrue(Radio.get().stations().isEmpty());
+        p.pause();
+    }
+
+    private static View labelled(View v, String label) {
+        if (label.equals(String.valueOf(v.getContentDescription()))) return v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            View x = labelled(((android.view.ViewGroup) v).getChildAt(i), label);
+            if (x != null) return x;
+        }
+        return null;
+    }
+
     private static void seconds(int n) {
         for (int i = 0; i < n * 5; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
     }

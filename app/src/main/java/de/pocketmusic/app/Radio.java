@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Gemerkte Radiosender; die Suche läuft über das freie Verzeichnis radio-browser.info. */
+/** Lieblingssender; die Suche läuft über das freie Verzeichnis radio-browser.info. */
 final class Radio {
     private static final Radio INSTANCE = new Radio();
     private static final String[] SERVERS = {"de1", "de2", "all"};
@@ -52,6 +52,13 @@ final class Radio {
 
     synchronized void remove(Track t) {
         if (stations.remove(t)) save();
+    }
+
+    /** An den Anfang der Lieblingssender */
+    synchronized void first(Track t) {
+        if (!stations.remove(t)) return;
+        stations.add(0, t);
+        save();
     }
 
     private void save() {

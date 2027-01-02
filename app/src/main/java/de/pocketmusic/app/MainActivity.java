@@ -162,7 +162,7 @@ public final class MainActivity extends BaseActivity {
             Art.show(i, t, true);
             v.add(card(i, t.display(), "", 116, x -> Player.get().playList(new ArrayList<>(radio), at)));
         }
-        shelf("Deine Sender", x -> open(RadioActivity.class), v);
+        shelf("Lieblingssender", x -> open(RadioActivity.class), v);
     }
 
     private void library(int part) {
