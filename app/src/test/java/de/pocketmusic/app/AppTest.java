@@ -307,6 +307,50 @@ public class AppTest {
         p.toggleRepeat();
     }
 
+    private static void seconds(int n) {
+        for (int i = 0; i < n * 5; i++) Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
+    }
+
+    /** Das Ende wird leiser, das nächste Lied dabei lauter; beide laufen gleichzeitig. */
+    @Test
+    public void crossfade() throws Exception {
+        org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(60000, 0));
+        songs("A", "B", "C");
+        Player p = Player.get();
+        assertEquals("ab Werk an", 6, p.crossfade());
+        p.playList(Library.get().list(false), 0);
+        seconds(53);
+        assertEquals("A.mp3", p.current().name);
+        assertNull(p.fading);
+        float lastOld = 1.01f, lastNew = -0.01f;
+        seconds(1);
+        for (int i = 0; i < 5; i++) {
+            seconds(1);
+            assertEquals("B.mp3", p.current().name);
+            assertTrue(p.fading.isPlaying() && p.mp.isPlaying());
+            float a = Shadows.shadowOf(p.fading).getLeftVolume(), b = Shadows.shadowOf(p.mp).getLeftVolume();
+            assertTrue(a + " " + b, a < lastOld && b > lastNew);
+            assertEquals("zusammen gleich laut", 1, a * a + b * b, 0.01f);
+            lastOld = a;
+            lastNew = b;
+        }
+        seconds(2);
+        assertNull(p.fading);
+        assertEquals(1, Shadows.shadowOf(p.mp).getLeftVolume(), 0);
+        assertTrue(p.isPlaying() && p.pos() >= 6);
+        // Gemeinsam hören: harter Wechsel, aber ohne Pause
+        p.seek(50);
+        Party.get().start();
+        seconds(8);
+        assertNull(p.fading);
+        assertEquals("B.mp3", p.current().name);
+        seconds(4);
+        assertEquals("C.mp3", p.current().name);
+        assertEquals(1, Shadows.shadowOf(p.mp).getLeftVolume(), 0);
+        Party.get().stop();
+        p.pause();
+    }
+
     @Test
     public void groupsEditsAndCar() throws Exception {
         org.robolectric.shadows.ShadowMediaPlayer.setMediaInfoProvider(d -> new org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(20000, 0));

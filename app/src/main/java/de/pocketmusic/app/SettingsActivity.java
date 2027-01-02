@@ -40,7 +40,7 @@ public final class SettingsActivity extends BaseActivity {
         add(Ui.row(this, v));
 
         label("Titel überblenden");
-        final int[] secs = {0, 3, 6, 10};
+        final int[] secs = Player.FADES;
         final android.widget.Button[] fade = new android.widget.Button[secs.length];
         for (int i = 0; i < secs.length; i++) {
             final int n = i;
@@ -50,6 +50,7 @@ public final class SettingsActivity extends BaseActivity {
             });
         }
         add(Ui.row(this, fade));
+        add(Ui.text(this, "Das Lied wird am Ende leiser, das nächste mischt sich schon dazu. Nicht bei Podcasts und beim gemeinsamen Hören.", 14, Ui.MUTED));
         add(Ui.toggle(this, "Gleiche Lautstärke für alle Lieder", Loudness.on(), Loudness::setOn));
         add(Ui.text(this, "Misst jedes Lied und spielt laute leiser.", 14, Ui.MUTED));
         add(Ui.button(this, "Equalizer", false, x -> startActivity(new Intent(this, EqualizerActivity.class))));

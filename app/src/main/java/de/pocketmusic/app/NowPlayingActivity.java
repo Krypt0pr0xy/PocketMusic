@@ -291,7 +291,7 @@ public final class NowPlayingActivity extends BaseActivity {
     private void menu() {
         final Track t = Player.get().current();
         final boolean file = t != null && t.file != null;
-        final List<String> names = new ArrayList<>(Arrays.asList("Gemeinsam hören", "Einschlaf-Timer", "Equalizer"));
+        final List<String> names = new ArrayList<>(Arrays.asList("Gemeinsam hören", "Einschlaf-Timer", "Titel überblenden", "Equalizer"));
         if (Player.canSpeed()) names.add("Geschwindigkeit");
         if (t != null) names.add("Teilen");
         if (file) names.addAll(Arrays.asList("Ähnliche Lieder spielen", "Songtext", "Zu Playlist hinzufügen", "Angaben und Cover bearbeiten", "Titel löschen"));
@@ -299,6 +299,7 @@ public final class NowPlayingActivity extends BaseActivity {
             switch (names.get(i)) {
                 case "Gemeinsam hören": startActivity(new Intent(this, PartyActivity.class)); break;
                 case "Einschlaf-Timer": sleepDialog(); break;
+                case "Titel überblenden": fadeDialog(); break;
                 case "Equalizer": startActivity(new Intent(this, EqualizerActivity.class)); break;
                 case "Geschwindigkeit": speedDialog(); break;
                 case "Teilen": Share.tracks(this, Collections.singletonList(t)); break;
@@ -316,6 +317,19 @@ public final class NowPlayingActivity extends BaseActivity {
         String[] names = new String[minutes.length];
         for (int i = 0; i < names.length; i++) names[i] = minutes[i] == 0 ? "Aus" : minutes[i] < 0 ? "Nach diesem Titel" : "In " + minutes[i] + " Minuten";
         new AlertDialog.Builder(this).setTitle("Einschlaf-Timer").setItems(names, (d, i) -> Player.get().setSleep(minutes[i])).show();
+    }
+
+    private void fadeDialog() {
+        String[] names = new String[Player.FADES.length];
+        int now = 0;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = Player.FADES[i] == 0 ? "Aus" : Player.FADES[i] + " Sekunden";
+            if (Player.FADES[i] == Player.get().crossfade()) now = i;
+        }
+        new AlertDialog.Builder(this).setTitle("Titel überblenden").setSingleChoiceItems(names, now, (d, i) -> {
+            Player.get().setCrossfade(Player.FADES[i]);
+            d.dismiss();
+        }).show();
     }
 
     private void speedDialog() {

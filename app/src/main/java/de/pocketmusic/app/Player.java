@@ -59,9 +59,11 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     private static final int LONG_SEC = 15 * 60;
     private int index = -1, startMs, failures, repeat;
     private boolean shuffle, counted;
-    private MediaPlayer mp;
+    MediaPlayer mp;
     /** Vorbereiteter nächster Titel für einen Wechsel ohne Pause; linked = Android wechselt selbst */
-    private MediaPlayer nextMp, fading;
+    private MediaPlayer nextMp;
+    /** Läuft beim Überblenden noch leiser werdend mit */
+    MediaPlayer fading;
     private Track nextOf;
     private boolean nextReady, linked;
     private long fadeStart;
@@ -70,6 +72,8 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
     private float gain = 1, fadingGain = 1;
     private long skipAt = -9999;
     private int skipTo;
+    /** Auswahl für das Überblenden in Sekunden, 0 = aus */
+    static final int[] FADES = {0, 3, 6, 10};
     private int crossfade;
     /** Einschlaf-Timer: Zeitpunkt oder Ende des Titels */
     private long sleepAt;
@@ -106,15 +110,16 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
                 if (f >= 1) {
                     endFade();
                 } else {
-                    Effects.volume(fading, (1 - f) * duck * fadingGain);
-                    Effects.volume(mp, f * duck * gain);
+                    // Sinus statt gerader Linie: zusammen bleibt es gleich laut, ohne Loch in der Mitte
+                    Effects.volume(fading, (float) Math.cos(f * Math.PI / 2) * duck * fadingGain);
+                    Effects.volume(mp, (float) Math.sin(f * Math.PI / 2) * duck * gain);
                 }
                 Ui.MAIN.postDelayed(this, 60);
                 return;
             }
             if (!playing || !prepared || crossfade == 0) return;
             long left = (long) ((mp.getDuration() - mp.getCurrentPosition()) / speed) - crossfade * 1000L;
-            if (left <= 0 && nextReady && mp.getDuration() > crossfade * 3000 && peek() != null) takeOver(true);
+            if (left <= 0 && nextReady && peek() != null && blends()) takeOver(true);
             Ui.MAIN.postDelayed(this, Math.max(60, Math.min(left, 1000)));
         }
     };
@@ -352,6 +357,12 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         } catch (RuntimeException e) {
             Log.w("PocketMusic", "Geschwindigkeit nicht möglich", e);
         }
+    }
+
+    /** Gesprochenes und sehr kurze Stücke nicht überblenden; beim gemeinsamen Hören wechseln alle Handys auf einen Schlag. */
+    private boolean blends() {
+        return crossfade > 0 && !talk(current()) && !talk(nextOf) && !Party.get().active()
+                && Math.min(mp.getDuration(), nextMp.getDuration()) > crossfade * 3000;
     }
 
     /** Sekunden, 0 = nahtlos ohne Überblenden */
@@ -754,7 +765,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
             nextReady = true;
             Effects.volume(m, duck * Loudness.factor(nextOf));
             if (remembered(nextOf) > 0) m.seekTo(remembered(nextOf));
-            if (crossfade == 0 && prepared) {
+            if (prepared && !blends()) {
                 try {
                     mp.setNextMediaPlayer(m);
                     linked = true;
@@ -1024,7 +1035,7 @@ final class Player implements MediaPlayer.OnPreparedListener, MediaPlayer.OnComp
         shuffle = prefs.getBoolean("shuffle", false);
         repeat = prefs.getInt("repeatMode", prefs.getBoolean("repeat", false) ? ALL : OFF);
         speed = canSpeed() ? prefs.getFloat("speed", 1) : 1;
-        crossfade = prefs.getInt("crossfade", 0);
+        crossfade = prefs.getInt("crossfade", 6);
         read("base", base);
         read("order", order);
         Track cur = find(prefs.getString("current", ""));

@@ -41,7 +41,7 @@ Neue Versionen zeigt die App selbst an. Die Windows-Version ist neu und noch nic
 | Playlists, Podcasts, Radio | ✓ | |
 | Gemeinsam hören, Orchester | ✓ | |
 | Lieder sortieren, Aufräumen, Import | ✓ | |
-| Songtexte, Equalizer, gleiche Lautstärke | ✓ | |
+| Lieder überblenden, Songtexte, Equalizer, gleiche Lautstärke | ✓ | |
 | Wecker, Einschlaf-Timer, Widget, Android Auto | ✓ | |
 
 ## So geht’s

@@ -57,7 +57,7 @@ Dazu ein Widget für den Startbildschirm. Bearbeitete Angaben und Cover speicher
 - Tasten von Headsets und Bluetooth-Geräten sowie der Sperrbildschirm steuern die Wiedergabe (`MediaSession`).
 - Die Position in Videos wird gespeichert. Ab 95 % gilt ein Video als gesehen und beginnt wieder von vorn.
 - Warteschlange, Titel und Position überstehen einen Neustart. Die App spielt nach dem Start nicht von selbst los.
-- Der nächste Titel wird vorbereitet und startet ohne Pause, auf Wunsch mit Überblendung (3, 6 oder 10 Sekunden).
+- Der nächste Titel wird vorbereitet und startet ohne Pause, mit Überblendung: In den letzten 6 Sekunden (einstellbar: aus, 3, 6 oder 10) wird der Titel leiser und der nächste lauter, zusammen gleich laut. Ohne Überblendung bei Podcasts, langen Aufnahmen, sehr kurzen Stücken und beim gemeinsamen Hören.
 - Gleiche Lautstärke (`Loudness`, abschaltbar, zu Beginn aus): misst sechs Stellen je Lied im Hintergrund und spielt lautere Lieder leiser, Ziel -17 dBFS, höchstens 12 dB. Leise Lieder werden nicht angehoben.
 - Bei Titeln ab 15 Minuten merkt sich die App die Stelle.
 - Ohne Wiederholen stoppt die Wiedergabe am Listenende.
